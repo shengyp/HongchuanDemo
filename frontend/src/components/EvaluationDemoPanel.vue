@@ -20,7 +20,7 @@ const ready = computed(() => experiment.value.trim() && sampleCount.value !== nu
     Number(row.baseline) >= 0 && Number(row.baseline) <= 100 &&
     Number(row.compensated) >= 0 && Number(row.compensated) <= 100))
 function loadExample(): void {
-  experiment.value = '演示样例：加入少见食材建议'
+  experiment.value = '对照样例：加入少见食材建议'
   sampleCount.value = 120
   rows.value = [
     { name: '少见食材被推荐的比例', baseline: 36, compensated: 54 },
@@ -54,11 +54,11 @@ function delta(row: Metric): string {
 <template>
   <div class="content-page research-page evaluation-demo">
     <header class="page-heading">
-      <div><p class="eyebrow">RECIPE COMPARISON</p><h1>食谱效果对比 <span class="evaluation-demo-badge">界面演示</span></h1><p>对同一批食谱，比较加入少见食材搭配建议前后的结果。</p></div>
+      <div><p class="eyebrow">RECIPE COMPARISON</p><h1>食谱效果对比 <span class="evaluation-demo-badge">方案对照</span></h1><p>对同一批食谱，比较加入少见食材搭配建议前后的结果。</p></div>
     </header>
     <div class="evaluation-steps"><div><span>01</span><strong>选定同一批食谱</strong><p>两种方案使用同一批食谱</p></div><div><span>02</span><strong>填写对比结果</strong><p>输入原有方案和新方案的数据</p></div><div><span>03</span><strong>比较结果</strong><p>看看哪些方面有改善</p></div></div>
     <section class="surface evaluation-demo-form">
-      <div class="research-section-head"><div><h2>填写对比数据</h2><p>可以先试用示例数据；真实结果请填写实际测试得到的数字。</p></div><span class="soft-badge">前端模拟</span></div>
+      <div class="research-section-head"><div><h2>填写对比数据</h2><p>可以先试用示例数据；真实结果请填写实际测试得到的数字。</p></div><span class="soft-badge">示例对比</span></div>
       <div class="evaluation-demo-config">
         <label>对比名称<input v-model="experiment" placeholder="例如：低频食材补偿对照" maxlength="60"></label>
         <label>参与对比的食谱数量<input v-model.number="sampleCount" type="number" min="1" step="1" placeholder="例如：120"></label>

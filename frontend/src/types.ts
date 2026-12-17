@@ -17,8 +17,47 @@ export interface User { id: number; username: string }
 export interface ConversationSummary { id: number; title: string; updated_at: number }
 export interface ChatMessage { id: number; role: 'user' | 'assistant'; content: string; mode: string; created_at: number }
 export interface Conversation extends ConversationSummary { messages: ChatMessage[]; references?: { name: string; score: number; per_serving: Nutrients }[] }
-export interface ModelOption { id: string; label: string; provider: string; available: boolean; message: string }
+export interface ModelOption { id: string; label: string; provider: string; model_type?: string; available: boolean; configured?: boolean; message: string }
 export interface ModelCatalog { default: string; models: ModelOption[] }
+export interface ModelCenterItem {
+  id: number; name: string; model_type: 'api' | 'local'; description: string
+  base_url: string; provider: string; status: 'available' | 'disabled'
+  has_api_key: boolean; api_key_masked: string; created_at: string; updated_at: string
+}
+export interface ModelCenterResponse {
+  api_models: ModelCenterItem[]; local_models: ModelCenterItem[]; items: ModelCenterItem[]
+  summary: { total: number; api_count: number; local_count: number; available_count: number }
+}
+export interface KgValidationCheck { name: string; passed: boolean; detail: string }
+export interface KgValidationResult {
+  valid: boolean; format: string; total_rows: number; valid_rows: number; error_rows: number
+  checks: KgValidationCheck[]; errors: string[]
+  preview: { head: string; relation: string; tail: string; confidence: number; head_type: string; tail_type: string; source: string; evidence: string }[]
+}
+export interface SubgraphNode { id: string; label: string; type: string; attrs: Record<string, string | number> }
+export interface SubgraphEdge { id: string; source: string; target: string; relation: string; kind: 'observed' | 'target' | 'attribute' | 'inferred' | 'kg' }
+export interface RecipeQaPredictResult {
+  question: string
+  parsed: {
+    targets: Partial<Nutrients>; likes: string[]; likes_names: string[]
+    dislikes: string[]; dislikes_names: string[]
+    semantic_elements: { what: string; how: string; preferences: string[]; exclusions: string[]; unknown_mentions: string[] }
+  }
+  kg_hit: boolean; miss_reasons: string[]; answer_summary: string
+  matched_recipes: Recommendation[]; closest_recipe: Recommendation | null; fallback_candidates: Recommendation[]
+  subgraph: { focus: string | null; nodes: SubgraphNode[]; edges: SubgraphEdge[] }
+  subgraphs?: Record<string, { focus: string | null; nodes: SubgraphNode[]; edges: SubgraphEdge[] }>
+  kg_evidence: KgTriple[]
+}
+export interface RecipeRagGenerateResult {
+  refined: GeneratedRecipe
+  rag_context: {
+    user_question: string; nutrition_targets: Partial<Nutrients>; likes: string[]; dislikes: string[]
+    base_recipe: string; refined_ingredients: (RecipePart & { id: string })[]; verified_nutrition: Nutrients
+    target_passed: boolean; kg_triples: string[]
+  }
+  generated_text: string; model_used: string; llm_status: string
+}
 export interface SourceCatalog { source: string | null; source_file?: string; sha256?: string; foundation_count?: number; complete_count?: number; selection?: string; records: { fdc_id: string; name: string; publication_date: string; per_100g: Nutrients; energy_nutrient_id: string }[] }
 export interface FoodcomIngredient { id: number; name: string; frequency: number }
 export interface FoodcomRecipe { id: number; name: string; minutes?: number; ingredient_count?: number }
@@ -42,7 +81,8 @@ export interface KgSummary {
   available: boolean; datasets: KgDataset[]; dataset: KgDataset | null
   node_count?: number; edge_count?: number; entity_type_count?: number; relation_type_count?: number
   node_types?: KgCount[]; relation_types?: KgCount[]; confidence_bins?: { label: string; count: number }[]
-  average_confidence?: number
+  average_confidence?: number; min_confidence?: number; max_confidence?: number
+  top_entities?: { name: string; type: string; degree: number }[]
 }
 export interface KgTriple {
   id: number; dataset_id: number; head: string; relation: string; tail: string; confidence: number | null

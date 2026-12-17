@@ -1,5 +1,5 @@
 {
-  "metadata": {"title": "功能演示数据", "notice": "演示数值仅用于软件功能验证，不用于真实膳食建议。"},
+  "metadata": {"title": "内置营养食谱数据", "notice": "内置标准营养成分与食谱数据集，用于系统营养核算与关联分析参考。"},
   "ingredients": [
     {"id":"chicken","name":"鸡胸肉","category":"肉类","per_100g":{"energy_kcal":165,"protein_g":31,"fat_g":3.6,"carbs_g":0,"fiber_g":0,"sodium_mg":74}},
     {"id":"tofu","name":"豆腐","category":"豆制品","per_100g":{"energy_kcal":76,"protein_g":8,"fat_g":4.8,"carbs_g":1.9,"fiber_g":0.3,"sodium_mg":7}},

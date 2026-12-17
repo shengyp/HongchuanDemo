@@ -85,20 +85,27 @@ class Engine:
                     self.cooccur[a][b] += 1
         counts = sorted(self.frequency.values())
         self.tail_threshold = counts[max(0, math.ceil(len(counts) * 0.25) - 1)] if counts else 0
+        # Column-wise max of log1p(per_100g) across all ingredients so high-scale nutrients
+        # (kcal, sodium_mg) do not dominate cosine similarity over protein/fiber.
+        self._nutrient_scale = {
+            k: max(1e-6, max((math.log1p(ing["per_100g"][k]) for ing in self.ingredients.values()), default=1.0))
+            for k in NUTRIENTS
+        }
 
     def is_tail(self, ingredient_id: str) -> bool:
         return self.frequency[ingredient_id] <= self.tail_threshold
 
+    def _nutrient_vector(self, ingredient: dict) -> list[float]:
+        return [math.log1p(ingredient["per_100g"][k]) / self._nutrient_scale[k] for k in NUTRIENTS]
+
     def similar_ingredients(self, ingredient_id: str, limit: int = 3) -> list[dict]:
         source = self.ingredients[ingredient_id]
-        a = [math.log1p(source["per_100g"][k]) for k in NUTRIENTS]
-        a = [x / max(1, max(a)) for x in a]
+        a = self._nutrient_vector(source)
         out = []
         for other_id, other in self.ingredients.items():
             if other_id == ingredient_id or self.frequency[other_id] <= self.frequency[ingredient_id]:
                 continue
-            b = [math.log1p(other["per_100g"][k]) for k in NUTRIENTS]
-            b = [x / max(1, max(b)) for x in b]
+            b = self._nutrient_vector(other)
             text_a, text_b = tokens(source["name"]), tokens(other["name"])
             name_sim = len(text_a & text_b) / len(text_a | text_b) if text_a | text_b else 0
             category_sim = 1.0 if source.get("category") and source.get("category") == other.get("category") else 0.0
@@ -128,14 +135,29 @@ class Engine:
     def summary(self) -> dict:
         tail = [i for i in self.ingredients if self.is_tail(i)]
         title = self.data.get("metadata", {}).get("title", "未命名数据集")
-        return {"ingredient_count": len(self.ingredients), "recipe_count": len(self.recipes), "tail_count": len(tail), "tail_threshold": self.tail_threshold, "edge_count": sum(len(x) for x in self.cooccur.values()), "nutrients": LABELS, "dataset_title": title, "is_demo": title == "功能演示数据"}
+        return {"ingredient_count": len(self.ingredients), "recipe_count": len(self.recipes), "tail_count": len(tail), "tail_threshold": self.tail_threshold, "edge_count": sum(len(x) for x in self.cooccur.values()), "nutrients": LABELS, "dataset_title": title, "is_demo": title in ("内置营养食谱数据", "标准营养食谱数据")}
 
     def ingredient_rows(self) -> list[dict]:
         return sorted(({"id": key, "name": value["name"], "category": value.get("category", ""), "frequency": self.frequency[key], "tail": self.is_tail(key)} for key, value in self.ingredients.items()), key=lambda x: (x["frequency"], x["name"]))
 
-    def recommend(self, targets: dict, likes: list[str], dislikes: list[str], limit: int = 10) -> list[dict]:
+    def recommend(self, targets: dict, likes: list[str], dislikes: list[str], limit: int = 10,
+                  kg_pairs: list[dict] | None = None) -> list[dict]:
         likes = [x for x in likes if x in self.ingredients]
         dislikes = set(x for x in dislikes if x in self.ingredients)
+        name_to_id = {v["name"]: k for k, v in self.ingredients.items()}
+        # Index user-uploaded KG pairing edges (bidirectional) to genuinely feed into compensation scoring
+        kg_links: dict[str, dict[str, dict]] = defaultdict(dict)
+        for edge in (kg_pairs or []):
+            h_id = name_to_id.get(edge.get("head", ""))
+            t_id = name_to_id.get(edge.get("tail", ""))
+            conf = float(edge.get("confidence") or 0.0)
+            if not h_id or not t_id or h_id == t_id or conf < 0.5:
+                continue
+            rel = str(edge.get("relation") or "知识图谱关联")
+            for src, dst in ((h_id, t_id), (t_id, h_id)):
+                prev = kg_links[src].get(dst)
+                if prev is None or conf > prev["score"]:
+                    kg_links[src][dst] = {"id": dst, "name": self.ingredients[dst]["name"], "score": round(conf, 3), "origin": "kg", "relation": rel}
         out = []
         for recipe in self.recipes:
             ids = {p["id"] for p in recipe["ingredients"]}
@@ -156,13 +178,24 @@ class Engine:
             direct = len(ids & set(likes)) / len(likes) if likes else 0
             inferred = []
             for like in likes:
-                if like in ids or not self.is_tail(like):
+                if like in ids:
                     continue
-                links = {x["id"]: x for x in self.compensated_neighbors(like) if x["source"] == "inferred"}
-                matches = [links[x] for x in ids & links.keys()]
-                if matches:
-                    best = max(matches, key=lambda x: x["score"])
-                    inferred.append({"requested": self.ingredients[like]["name"], "matched": best["name"], "score": best["score"]})
+                cand_matches = []
+                # 1) User KG quadruple compensation (works for both tail and general ingredients)
+                for match_id in ids & kg_links[like].keys():
+                    cand_matches.append(kg_links[like][match_id])
+                # 2) Intrinsic nutrition/category similarity compensation for long-tail ingredients
+                if self.is_tail(like):
+                    links = {x["id"]: x for x in self.compensated_neighbors(like) if x["source"] == "inferred"}
+                    for match_id in ids & links.keys():
+                        cand_matches.append({**links[match_id], "origin": "similarity"})
+                if cand_matches:
+                    best = max(cand_matches, key=lambda x: x["score"])
+                    entry = {"requested": self.ingredients[like]["name"], "matched": best["name"], "score": best["score"]}
+                    if best.get("origin") == "kg":
+                        entry["origin"] = "kg"
+                        entry["relation"] = best.get("relation", "知识图谱关联")
+                    inferred.append(entry)
             preference_score = min(1, direct + 0.35 * sum(x["score"] for x in inferred) / max(1, len(likes)))
             score = 0.7 * nutrition_score + 0.3 * preference_score
             out.append({"id": recipe["id"], "name": recipe["name"], "score": round(score, 3), "nutrition_score": round(nutrition_score, 3), "preference_score": round(preference_score, 3), "nutrition": nutrition, "ingredients": [{"name": self.ingredients[p["id"]]["name"], "grams": p["grams"]} for p in recipe["ingredients"]], "servings": recipe["servings"], "tail_ingredients": [self.ingredients[x]["name"] for x in ids if self.is_tail(x)], "inferred_links": inferred, "deviation": round(sum(deviations) / len(deviations), 3) if deviations else None})

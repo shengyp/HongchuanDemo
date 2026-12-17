@@ -204,17 +204,218 @@ def summary(dataset_id=None):
         bins = [{"label": label, "count": 0} for label in ("0–0.2", "0.2–0.4", "0.4–0.6", "0.6–0.8", "0.8–1.0")]
         for row in confidence_rows:
             bins[min(int(row["confidence"] * 5), 4)]["count"] += 1
+        top_entities = [dict(row) for row in db.execute(
+            """WITH degree_nodes AS (
+                SELECT head AS name, head_type AS type FROM triples WHERE dataset_id=?
+                UNION ALL
+                SELECT tail AS name, tail_type AS type FROM triples WHERE dataset_id=?
+            ) SELECT name, type, COUNT(*) AS degree FROM degree_nodes GROUP BY name, type ORDER BY degree DESC, name LIMIT 10""",
+            (selected, selected),
+        )]
+        avg_conf = round(sum(row["confidence"] for row in confidence_rows) / len(confidence_rows), 4) if confidence_rows else 0.0
+        min_conf = round(min(row["confidence"] for row in confidence_rows), 4) if confidence_rows else 0.0
+        max_conf = round(max(row["confidence"] for row in confidence_rows), 4) if confidence_rows else 0.0
         return {
             "available": True, "datasets": datasets, "dataset": dataset,
             "node_count": node_count, "edge_count": dataset["triple_count"],
             "entity_type_count": len(node_types), "relation_type_count": len(relation_types),
             "node_types": node_types, "relation_types": relation_types,
             "confidence_bins": bins,
-            "average_confidence": round(sum(row["confidence"] for row in confidence_rows) / len(confidence_rows), 4),
+            "average_confidence": avg_conf,
+            "min_confidence": min_conf,
+            "max_confidence": max_conf,
+            "top_entities": top_entities,
         }
 
 
-def triples(dataset_id=None, q="", page=1, page_size=20):
+def validate_dataset(payload):
+    """Validate CSV/JSON quadruple dataset without importing and return detailed format checks."""
+    filename = payload.get("filename") or ""
+    content = payload.get("content") or ""
+    checks = []
+    errors = []
+    preview = []
+
+    is_csv = isinstance(filename, str) and filename.lower().endswith(".csv")
+    is_json = isinstance(filename, str) and filename.lower().endswith(".json")
+    checks.append({
+        "name": "文件扩展名校验",
+        "passed": is_csv or is_json,
+        "detail": f"识别为 {'CSV' if is_csv else 'JSON'} 文件" if (is_csv or is_json) else "仅支持 .csv 或 .json 文件",
+    })
+    non_empty = isinstance(content, str) and bool(content.strip())
+    size_ok = isinstance(content, str) and len(content.encode("utf-8")) <= 20_000_000
+    checks.append({
+        "name": "文件体积与非空校验",
+        "passed": non_empty and size_ok,
+        "detail": f"UTF-8 编码，约 {len(content.encode('utf-8')) / 1024:.1f} KB" if (non_empty and size_ok) else "文件内容为空或超过 20 MB",
+    })
+    if not (is_csv or is_json) or not (non_empty and size_ok):
+        return {"valid": False, "format": "CSV" if is_csv else ("JSON" if is_json else "未知"),
+                "total_rows": 0, "valid_rows": 0, "error_rows": 0, "checks": checks, "errors": errors, "preview": preview}
+
+    clean = content.lstrip("\ufeff")
+    rows = []
+    columns = set()
+    if is_csv:
+        reader = csv.DictReader(io.StringIO(clean))
+        columns = set(reader.fieldnames or [])
+        missing = [col for col in REQUIRED if col not in columns]
+        checks.append({
+            "name": "必需四元组字段检查",
+            "passed": not missing,
+            "detail": "包含 head / relation / tail / confidence" if not missing else f"缺少必需列：{', '.join(missing)}",
+        })
+        if missing:
+            return {"valid": False, "format": "CSV", "total_rows": 0, "valid_rows": 0, "error_rows": 0,
+                    "checks": checks, "errors": [f"表头缺少：{', '.join(missing)}"], "preview": []}
+        rows = list(reader)
+    else:
+        try:
+            parsed = json.loads(clean)
+            rows = parsed.get("triples") if isinstance(parsed, dict) else parsed
+            if not isinstance(rows, list):
+                raise ValueError("JSON 顶层应为数组或含 triples 字段的对象")
+            checks.append({"name": "JSON 结构校验", "passed": True, "detail": f"解析成功，共 {len(rows)} 条记录"})
+        except (json.JSONDecodeError, ValueError) as exc:
+            checks.append({"name": "JSON 结构校验", "passed": False, "detail": str(exc)})
+            return {"valid": False, "format": "JSON", "total_rows": 0, "valid_rows": 0, "error_rows": 0,
+                    "checks": checks, "errors": [str(exc)], "preview": []}
+
+    valid_count = 0
+    for index, raw in enumerate(rows, 1):
+        if not isinstance(raw, dict):
+            errors.append(f"第 {index} 行不是合法对象")
+            continue
+        row_err = None
+        for key in REQUIRED:
+            if raw.get(key) is None or str(raw.get(key)).strip() == "":
+                row_err = f"第 {index} 行缺少必填字段 {key}"
+                break
+        if row_err:
+            errors.append(row_err)
+            continue
+        try:
+            conf = float(raw["confidence"])
+            if not math.isfinite(conf) or not 0 <= conf <= 1:
+                raise ValueError
+        except (TypeError, ValueError):
+            errors.append(f"第 {index} 行 confidence ({raw.get('confidence')}) 不在 0–1 范围内")
+            continue
+        valid_count += 1
+        if len(preview) < 8:
+            preview.append({
+                "head": str(raw.get("head", "")).strip(),
+                "relation": str(raw.get("relation", "")).strip(),
+                "tail": str(raw.get("tail", "")).strip(),
+                "confidence": round(conf, 4),
+                "head_type": str(raw.get("head_type") or "未分类").strip(),
+                "tail_type": str(raw.get("tail_type") or "未分类").strip(),
+                "source": str(raw.get("source") or "").strip(),
+                "evidence": str(raw.get("evidence") or "").strip(),
+            })
+
+    error_count = len(rows) - valid_count
+    checks.append({
+        "name": "逐行置信度与完整性校验",
+        "passed": len(rows) > 0 and error_count == 0,
+        "detail": f"共 {len(rows)} 行，合法 {valid_count} 行，异常 {error_count} 行",
+    })
+    optional_present = [col for col in ("evidence", "source", "head_type", "tail_type") if (col in columns if is_csv else any(isinstance(r, dict) and r.get(col) for r in rows[:5]))]
+    checks.append({
+        "name": "扩展属性字段检测",
+        "passed": True,
+        "detail": f"检测到扩展列：{', '.join(optional_present)}" if optional_present else "未提供扩展列，将自动使用默认值",
+    })
+    return {
+        "valid": len(rows) > 0 and error_count == 0,
+        "format": "CSV" if is_csv else "JSON",
+        "total_rows": len(rows),
+        "valid_rows": valid_count,
+        "error_rows": error_count,
+        "checks": checks,
+        "errors": errors[:20],
+        "preview": preview,
+    }
+
+
+def _clean_triple_fields(payload):
+    if not isinstance(payload, dict):
+        raise ValueError("四元组参数必须是 JSON 对象")
+    for key in REQUIRED:
+        if payload.get(key) is None or str(payload.get(key)).strip() == "":
+            raise ValueError(f"字段 {key} 不能为空")
+    try:
+        confidence = float(payload["confidence"])
+    except (TypeError, ValueError) as exc:
+        raise ValueError("confidence 必须是数字") from exc
+    if not math.isfinite(confidence) or not 0 <= confidence <= 1:
+        raise ValueError("confidence 必须在 0–1 之间")
+    return (
+        str(payload["head"]).strip()[:200],
+        str(payload["relation"]).strip()[:200],
+        str(payload["tail"]).strip()[:200],
+        round(confidence, 4),
+        str(payload.get("evidence") or "").strip()[:2000],
+        str(payload.get("source") or "用户录入").strip()[:300],
+        str(payload.get("head_type") or "食材").strip()[:100],
+        str(payload.get("tail_type") or "食材").strip()[:100],
+    )
+
+
+def create_triple(payload):
+    dataset_id = payload.get("dataset_id")
+    try:
+        did = int(dataset_id)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("请先选择一个用户知识图谱数据集") from exc
+    fields = _clean_triple_fields(payload)
+    with connect() as db:
+        if not db.execute("SELECT 1 FROM datasets WHERE id=?", (did,)).fetchone():
+            raise ValueError("数据集不存在")
+        cursor = db.execute(
+            "INSERT INTO triples(dataset_id,head,relation,tail,confidence,evidence,source,head_type,tail_type) VALUES(?,?,?,?,?,?,?,?,?)",
+            (did, *fields),
+        )
+        db.execute("UPDATE datasets SET triple_count = (SELECT COUNT(*) FROM triples WHERE dataset_id=?) WHERE id=?", (did, did))
+        row = db.execute("SELECT * FROM triples WHERE id=?", (cursor.lastrowid,)).fetchone()
+    return dict(row)
+
+
+def update_triple(triple_id, payload):
+    try:
+        tid = int(triple_id)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("记录编号无效") from exc
+    fields = _clean_triple_fields(payload)
+    with connect() as db:
+        existing = db.execute("SELECT * FROM triples WHERE id=?", (tid,)).fetchone()
+        if not existing:
+            raise ValueError("四元组记录不存在")
+        db.execute(
+            "UPDATE triples SET head=?,relation=?,tail=?,confidence=?,evidence=?,source=?,head_type=?,tail_type=? WHERE id=?",
+            (*fields, tid),
+        )
+        row = db.execute("SELECT * FROM triples WHERE id=?", (tid,)).fetchone()
+    return dict(row)
+
+
+def delete_triple(triple_id):
+    try:
+        tid = int(triple_id)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("记录编号无效") from exc
+    with connect() as db:
+        existing = db.execute("SELECT dataset_id FROM triples WHERE id=?", (tid,)).fetchone()
+        if not existing:
+            raise ValueError("四元组记录不存在")
+        did = existing["dataset_id"]
+        db.execute("DELETE FROM triples WHERE id=?", (tid,))
+        db.execute("UPDATE datasets SET triple_count = (SELECT COUNT(*) FROM triples WHERE dataset_id=?) WHERE id=?", (did, did))
+    return summary(did)
+
+
+def triples(dataset_id=None, q="", page=1, page_size=20, relation="", min_confidence=None):
     if not isinstance(q, str) or len(q) > 200:
         raise ValueError("检索词过长")
     try:
@@ -230,10 +431,20 @@ def triples(dataset_id=None, q="", page=1, page_size=20):
         condition = "dataset_id=?"
         params = [selected]
         if q.strip():
-            condition += " AND (head LIKE ? OR relation LIKE ? OR tail LIKE ? OR evidence LIKE ?)"
+            condition += " AND (head LIKE ? ESCAPE '\\' OR relation LIKE ? ESCAPE '\\' OR tail LIKE ? ESCAPE '\\' OR evidence LIKE ? ESCAPE '\\')"
             pattern = "%" + q.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
-            condition = condition.replace(" LIKE ?", " LIKE ? ESCAPE '\\'")
             params.extend([pattern] * 4)
+        if isinstance(relation, str) and relation.strip():
+            condition += " AND relation=?"
+            params.append(relation.strip())
+        if min_confidence not in (None, ""):
+            try:
+                mc = float(min_confidence)
+                if 0 <= mc <= 1:
+                    condition += " AND confidence>=?"
+                    params.append(mc)
+            except (TypeError, ValueError):
+                pass
         total = db.execute(f"SELECT COUNT(*) FROM triples WHERE {condition}", params).fetchone()[0]
         items = [dict(row) for row in db.execute(
             f"SELECT * FROM triples WHERE {condition} ORDER BY id DESC LIMIT ? OFFSET ?",

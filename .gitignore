@@ -2,6 +2,7 @@ frontend/node_modules/
 dist/
 data/current.json
 data/app.db
+data/models.sqlite
 __pycache__/
 *.pyc
 docs/.docx_work/

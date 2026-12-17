@@ -13,9 +13,15 @@ DB_PATH = Path(__file__).resolve().parent / "data" / "foodcom.sqlite"
 def _connect():
     if not DB_PATH.exists():
         return None
-    db = sqlite3.connect(DB_PATH.as_uri() + "?mode=ro", uri=True)
-    db.row_factory = sqlite3.Row
-    return db
+    try:
+        with DB_PATH.open("rb") as fh:
+            if fh.read(16) != b"SQLite format 3\x00":
+                return None
+        db = sqlite3.connect(DB_PATH.as_uri() + "?mode=ro", uri=True)
+        db.row_factory = sqlite3.Row
+        return db
+    except (OSError, sqlite3.Error):
+        return None
 
 
 def summary() -> dict:

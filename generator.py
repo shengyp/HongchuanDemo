@@ -7,12 +7,55 @@ import math
 from core import NUTRIENTS, Engine
 
 
-def generate(engine: Engine, recipe_id: str, targets: dict, tolerance: float = 0.05) -> dict:
-    if not isinstance(recipe_id, str):
-        raise ValueError("请选择基础食谱")
-    source = next((r for r in engine.recipes if r["id"] == recipe_id), None)
-    if source is None:
-        raise ValueError("基础食谱不存在")
+def verify_recipe(engine: Engine, source: dict, grams_list: list[float], targets: dict, tolerance: float = 0.05):
+    result_recipe = {
+        "servings": source["servings"],
+        "ingredients": [{"id": p["id"], "grams": round(g, 1)} for p, g in zip(source["ingredients"], grams_list)],
+    }
+    actual = engine.nutrition(result_recipe)
+    deviations = {}
+    for key, target in targets.items():
+        if key not in NUTRIENTS or target <= 0:
+            continue
+        value = actual[key]
+        if key == "fiber_g":
+            deviations[key] = round(max(0.0, (target - value) / target), 4)
+        elif key == "sodium_mg":
+            deviations[key] = round(max(0.0, (value - target) / target), 4)
+        else:
+            deviations[key] = round(abs(value - target) / target, 4)
+    max_dev = max(deviations.values()) if deviations else 0.0
+    passed = all(v <= tolerance for v in deviations.values()) if deviations else True
+    return actual, deviations, max_dev, passed
+
+
+def _culinary_bounds(ingredient: dict, original_grams: float) -> tuple[float, float]:
+    """Category-aware culinary portion bounds so oil/vegetables stay realistic."""
+    cat = (ingredient.get("category") or "").lower()
+    name = (ingredient.get("name") or "").lower()
+    if any(w in cat or w in name for w in ("油", "脂", "酱", "调味", "盐", "oil", "sauce")):
+        low = max(1.0, round(original_grams * 0.3, 1))
+        high = min(20.0, max(15.0, round(original_grams * 2.0, 1)))
+        return low, max(low, high)
+    if any(w in cat or w in name for w in ("菜", "蔬", "菌", "菇", "vegetable", "mushroom", "kale", "spinach")):
+        low = max(20.0, round(original_grams * 0.35, 1))
+        high = min(250.0, max(180.0, round(original_grams * 2.0, 1)))
+        return low, max(low, high)
+    low = max(15.0, round(original_grams * 0.3, 1))
+    high = min(300.0, max(200.0, round(original_grams * 2.2, 1)))
+    return low, max(low, high)
+
+
+def generate(engine: Engine, recipe_id: str, targets: dict, tolerance: float = 0.05,
+             source_override: dict | None = None) -> dict:
+    if source_override is not None:
+        source = source_override
+    else:
+        if not isinstance(recipe_id, str):
+            raise ValueError("请选择基础食谱")
+        source = next((r for r in engine.recipes if r["id"] == recipe_id), None)
+        if source is None:
+            raise ValueError("基础食谱不存在")
     if not isinstance(targets, dict) or not targets:
         raise ValueError("至少填写一项营养目标")
     clean = {}
@@ -24,8 +67,7 @@ def generate(engine: Engine, recipe_id: str, targets: dict, tolerance: float = 0
     parts = source["ingredients"]
     original = [float(p["grams"]) for p in parts]
     vectors = [[engine.ingredients[p["id"]]["per_100g"][key] / (100 * source["servings"]) for key in NUTRIENTS] for p in parts]
-    bounds = [(max(1.0, x * 0.2), min(600.0, max(50.0, x * 3))) for x in original]
-    # Small additions such as oil remain bounded by the original quantity.
+    bounds = [_culinary_bounds(engine.ingredients[p["id"]], x) for p, x in zip(parts, original)]
     if any(low > high for low, high in bounds):
         raise ValueError("基础食谱克数超出优化范围")
 
@@ -46,8 +88,8 @@ def generate(engine: Engine, recipe_id: str, targets: dict, tolerance: float = 0
 
     def objective(grams):
         d = deviations(values(grams))
-        # A small regularizer favors a practical quantity adjustment if several solutions fit.
-        return sum(x * x for x in d.values()) / len(d) + 0.001 * sum(((g - o) / max(o, 1)) ** 2 for g, o in zip(grams, original)) / len(grams)
+        # Regularizer favors practical culinary proportions when multiple solutions fit.
+        return sum(x * x for x in d.values()) / len(d) + 0.004 * sum(((g - o) / max(o, 1)) ** 2 for g, o in zip(grams, original)) / len(grams)
 
     seeds = [original[:]]
     if "energy_kcal" in clean:

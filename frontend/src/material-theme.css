@@ -240,3 +240,35 @@ html,body,#app,.v-application,.portal-layout,.portal-main{background:#f3f8fb!imp
 .portal-layout .chat-message-row.user .chat-message-meta,.portal-layout .chat-message-row.user .chat-message-meta span{color:#e9f6fc!important}
 .portal-layout .chat-message-row.assistant .chat-message-content{background:#edf7fb!important;border-color:#d9eaf2!important}
 .portal-layout .chat-message-row.assistant .chat-message-meta{color:#187fac}
+
+/* Full unification of remaining legacy green accents into #1688C0 primary blue */
+.portal-layout .kg-page,.portal-layout .kgx-page,.portal-layout .lp-page,.portal-layout .dc-page{color:#173b52}
+.portal-layout .kg-light-button,.portal-layout .dc-light-button{border-color:#c9dfed!important;background:#fff!important;color:#166c99!important}
+.portal-layout .kg-light-button:hover,.portal-layout .dc-light-button:hover{background:#eef7fc!important}
+.portal-layout .kg-upload-icon,.portal-layout .kg-empty span,.portal-layout .kgx-empty span,.portal-layout .lp-empty span,.portal-layout .dc-empty span{color:#1688c0!important}
+.portal-layout .kg-upload-icon{background:#e4f3fa!important}
+.portal-layout .kg-section-title h3,.portal-layout .kg-card-head h4,.portal-layout .dc-card-head h3,.portal-layout .dc-result-head h3,.portal-layout .kgx-canvas-head strong,.portal-layout .lp-section-head h3,.portal-layout .lp-result-head h3,.portal-layout .lp-modal-head h2{color:#163b53!important}
+.portal-layout .kg-card-head span,.portal-layout .dc-card-head span,.portal-layout .dc-result-head span:first-child,.portal-layout .lp-section-head span,.portal-layout .lp-result-head span,.portal-layout .lp-modal-head span,.portal-layout .dc-part-index{color:#1688c0!important}
+.portal-layout .kg-stats article strong,.portal-layout .dc-score-grid article strong,.portal-layout .dc-check-grid strong{color:#163b53!important}
+.portal-layout .kg-dataset-card em,.portal-layout .dc-source-badge,.portal-layout .dc-real-badge,.portal-layout .dc-pair-list span.supported,.portal-layout .dc-pass{background:#e5f4fb!important;color:#1376a8!important;border-color:#c8e4f3!important}
+.portal-layout .kg-dataset-kind,.portal-layout .mc-eyebrow,.portal-layout .rp-eyebrow{color:#1688c0!important}
+.portal-layout .kg-rename button.kg-delete-trigger,.portal-layout .kg-delete-trigger{background:#fff3f2!important;border:1px solid #f0c9c6!important;color:#b74139!important}
+.portal-layout .kg-rename button.kg-delete-trigger:hover,.portal-layout .kg-delete-trigger:hover{background:#fde5e3!important}
+.portal-layout .evaluation-demo-badge,.portal-layout .soft-badge{background:#e5f4fb!important;border-color:#c8e4f3!important;color:#1376a8!important}
+.portal-layout .evaluation-track.after i{background:linear-gradient(90deg,#1688c0,#2aa9c6)!important}
+.portal-layout .kg-dataset-card i,.portal-layout .lp-score,.portal-layout .lp-evidence h4 em,.portal-layout .lp-evidence>p strong,.portal-layout .lp-entity-list button em,.portal-layout .dc-recipe-list b,.portal-layout .dc-check-grid article.passed b,.portal-layout .kgx-facts dd b,.portal-layout .kgx-related b,.portal-layout .kgx-related em,.portal-layout .kgx-evidence span,.portal-layout .kgx-zoom button,.portal-layout .dc-method-note strong{color:#1688c0!important}
+.portal-layout .kgx-triple span{background:#e5f4fb!important;color:#1688c0!important}
+.portal-layout .kgx-triple strong,.portal-layout .kgx-facts dd,.portal-layout .lp-task-item strong,.portal-layout .lp-candidate-list strong,.portal-layout .dc-recipe-list strong,.portal-layout .dc-pair-list strong{color:#163b53!important}
+.portal-layout .kgx-related button:hover,.portal-layout .kg-file-box:hover{border-color:#1688c0!important}
+.portal-layout .lp-reference blockquote{background:#eef7fc!important;border-left-color:#1688c0!important;color:#2b556e!important}
+.portal-layout .lp-entity-list button.active{background:#eaf5fb!important}
+.portal-layout .lp-modal-head{background:linear-gradient(120deg,#eef7fc,#fff)!important;border-bottom-color:#e2edf4!important}
+.portal-layout .dc-method-note{border-left-color:#1688c0!important}
+.portal-layout .dc-progress{background:#e3eff6!important}
+.portal-layout .dc-progress i{background:linear-gradient(90deg,#1688c0,#2aa9c6)!important}
+.portal-layout .dc-check-grid article.passed{border-color:#b8dcf0!important;background:#f4fafe!important}
+.portal-layout .kg-status{border-color:#cde4f2!important}
+.portal-layout .kg-status strong{color:#163b53!important}
+.portal-layout .kg-status-dot{box-shadow:0 0 0 5px #dff1fa!important}
+.portal-layout .kg-upload,.portal-layout .kg-overview,.portal-layout .kg-insights,.portal-layout .kg-table-section,.portal-layout .dc-card,.portal-layout .dc-results,.portal-layout .kgx-toolbar,.portal-layout .kgx-canvas,.portal-layout .kgx-detail,.portal-layout .lp-task-list,.portal-layout .lp-result{border-color:#dde9f1!important}
+.portal-layout input:focus,.portal-layout select:focus,.portal-layout textarea:focus{border-color:#1688c0!important;box-shadow:0 0 0 3px #1688c01a!important}

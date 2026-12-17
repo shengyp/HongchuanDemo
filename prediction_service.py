@@ -37,15 +37,17 @@ def entities(dataset_id=None, q="", relation="", limit=30):
         _, selected = kg_service._selected(db, dataset_id)
         if selected is None:
             return []
-        sql = "SELECT head AS name, head_type AS type, COUNT(*) AS degree FROM triples WHERE dataset_id=?"
-        params = [selected]
-        if relation.strip():
-            sql += " AND relation=?"
-            params.append(relation.strip())
+        rel_cond = " AND relation=?" if relation.strip() else ""
+        sql = f"""WITH ent AS (
+            SELECT head AS name, head_type AS type FROM triples WHERE dataset_id=?{rel_cond}
+            UNION ALL
+            SELECT tail AS name, tail_type AS type FROM triples WHERE dataset_id=?{rel_cond}
+        ) SELECT name, type, COUNT(*) AS degree FROM ent WHERE 1=1"""
+        params = [selected, relation.strip(), selected, relation.strip()] if relation.strip() else [selected, selected]
         if q.strip():
-            sql += " AND head LIKE ? ESCAPE '\\'"
+            sql += " AND name LIKE ? ESCAPE '\\'"
             params.append("%" + q.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%")
-        sql += " GROUP BY head,head_type ORDER BY degree DESC,name LIMIT ?"
+        sql += " GROUP BY name,type ORDER BY degree DESC,name LIMIT ?"
         params.append(limit)
         return [dict(row) for row in db.execute(sql, params)]
 
@@ -58,10 +60,17 @@ def _predict(db, dataset_id, target_name, target_type, relation, max_candidates)
             (dataset_id, target_name, target_type, relation),
         )
     }
+    # Collect both outgoing and incoming neighbor features so tail-only long-tail entities still participate
     target_features = {
-        (row["relation"], row["tail"], row["tail_type"])
+        ("out", row["relation"], row["tail"], row["tail_type"])
         for row in db.execute(
             "SELECT relation,tail,tail_type FROM triples WHERE dataset_id=? AND head=? AND head_type=? AND relation<>?",
+            (dataset_id, target_name, target_type, relation),
+        )
+    } | {
+        ("in", row["relation"], row["head"], row["head_type"])
+        for row in db.execute(
+            "SELECT relation,head,head_type FROM triples WHERE dataset_id=? AND tail=? AND tail_type=? AND relation<>?",
             (dataset_id, target_name, target_type, relation),
         )
     }
@@ -77,12 +86,17 @@ def _predict(db, dataset_id, target_name, target_type, relation, max_candidates)
     if not similar_heads:
         return [], "没有其他同类型实体的该类真实关系可供参考。"
     placeholders = ",".join("?" for _ in similar_heads)
-    related_features: dict[str, set[tuple[str, str, str]]] = {head: set() for head in similar_heads}
+    related_features: dict[str, set[tuple[str, str, str, str]]] = {head: set() for head in similar_heads}
     for row in db.execute(
         f"SELECT head,relation,tail,tail_type FROM triples WHERE dataset_id=? AND relation<>? AND head IN ({placeholders})",
         (dataset_id, relation, *similar_heads),
     ):
-        related_features[row["head"]].add((row["relation"], row["tail"], row["tail_type"]))
+        related_features[row["head"]].add(("out", row["relation"], row["tail"], row["tail_type"]))
+    for row in db.execute(
+        f"SELECT tail,relation,head,head_type FROM triples WHERE dataset_id=? AND relation<>? AND tail IN ({placeholders})",
+        (dataset_id, relation, *similar_heads),
+    ):
+        related_features[row["tail"]].add(("in", row["relation"], row["head"], row["head_type"]))
     candidates: dict[tuple[str, str], dict] = {}
     seen_support: dict[tuple[str, str], set[str]] = {}
     for row in reference_rows:
@@ -100,7 +114,7 @@ def _predict(db, dataset_id, target_name, target_type, relation, max_candidates)
         if not math.isfinite(score):
             continue
         shared_examples = [
-            {"relation": item[0], "entity": item[1], "entity_type": item[2]}
+            {"relation": (item[1] if item[0] == "out" else f"被{item[1]}"), "entity": item[2], "entity_type": item[3]}
             for item in sorted(shared)[:4]
         ]
         support = {
@@ -157,8 +171,8 @@ def create_task(payload):
             raise ValueError("请先上传知识数据集")
         dataset = next(item for item in datasets if item["id"] == selected)
         if not db.execute(
-            "SELECT 1 FROM triples WHERE dataset_id=? AND head=? AND head_type=? LIMIT 1",
-            (selected, target_name.strip(), target_type.strip()),
+            "SELECT 1 FROM triples WHERE dataset_id=? AND ((head=? AND head_type=?) OR (tail=? AND tail_type=?)) LIMIT 1",
+            (selected, target_name.strip(), target_type.strip(), target_name.strip(), target_type.strip()),
         ).fetchone():
             raise ValueError("目标实体不在所选数据集中")
         if not db.execute(

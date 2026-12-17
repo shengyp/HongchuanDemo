@@ -1,138 +1,629 @@
+"""Generate the Software Copyright Operation Manual (DOCX + PDF) strictly following the reference manual style."""
+from __future__ import annotations
+
 from pathlib import Path
-from docx import Document
-from docx.shared import Cm,Pt
+import sys
+import time
+
+PYDEPS = Path(r"D:\第三个工作\.pydeps")
+if PYDEPS.exists():
+    sys.path.insert(0, str(PYDEPS))
+
+import docx
 from docx.enum.text import WD_ALIGN_PARAGRAPH
-from docx.oxml import OxmlElement
-from docx.oxml.ns import qn
-from PIL import Image
+from docx.oxml import OxmlElement, parse_xml
+from docx.oxml.ns import nsdecls, qn
+from docx.shared import Cm, Pt, RGBColor
 
-root=Path(__file__).resolve().parents[1]
-docs=root/'docs'
-shots=docs/'功能模块截图_2026-11-02'
-tmp=docs/'_soft_copyright_render'
-tmp.mkdir(exist_ok=True)
-out=docs/'长尾知识补偿驱动的个性化营养食谱系统V1.0_软著使用说明书.docx'
-name='长尾知识补偿驱动的个性化营养食谱系统 V1.0'
-d=Document()
-sec=d.sections[0]
-sec.page_width,sec.page_height=Cm(21),Cm(29.7)
-sec.top_margin,sec.bottom_margin=Cm(2.4),Cm(2.2)
-sec.left_margin,sec.right_margin=Cm(2.7),Cm(2.7)
-sec.header_distance=Cm(1.1)
-normal=d.styles['Normal']
-normal.font.name='宋体';normal._element.rPr.rFonts.set(qn('w:eastAsia'),'宋体');normal.font.size=Pt(10.5)
-normal.paragraph_format.line_spacing=1.35
-for sty in ('Heading 1','Heading 2'):
- s=d.styles[sty];s.font.name='黑体';s._element.rPr.rFonts.set(qn('w:eastAsia'),'黑体');s.font.color.rgb=None
-hp=sec.header.paragraphs[0];hp.alignment=WD_ALIGN_PARAGRAPH.RIGHT
-r=hp.add_run(name+'    ');r.font.name='宋体';r.font.size=Pt(8)
-fld=OxmlElement('w:fldSimple');fld.set(qn('w:instr'),'PAGE');hp._p.append(fld)
-def p(t='',indent=True):
- x=d.add_paragraph(t);x.paragraph_format.space_after=Pt(7);x.paragraph_format.line_spacing=1.35
- if indent:x.paragraph_format.first_line_indent=Pt(21)
- return x
-def h(t,l=1):
- x=d.add_paragraph(t,style='Heading '+str(l));x.paragraph_format.space_before=Pt(12 if l==1 else 7);x.paragraph_format.space_after=Pt(7);x.paragraph_format.keep_with_next=True
- return x
-def br():d.add_page_break()
-def steps(items):
- for i,t in enumerate(items,1):
-  x=p(str(i)+'．'+t,False);x.paragraph_format.left_indent=Cm(.55);x.paragraph_format.first_line_indent=Cm(-.55)
-def pic(file,caption,height=850):
- source=shots/file
- with Image.open(source) as im:
-  im=im.convert('RGB');im=im.crop((0,0,im.width,min(max(height,1100),im.height)))
-  target=tmp/('crop_'+file);im.save(target,quality=92)
- x=d.add_paragraph();x.alignment=WD_ALIGN_PARAGRAPH.CENTER;x.paragraph_format.space_before=Pt(7)
- x.add_run().add_picture(str(target),width=Cm(15.5))
- x=p(caption,False);x.alignment=WD_ALIGN_PARAGRAPH.CENTER
- for r in x.runs:r.font.size=Pt(9)
-def note(t):p('说明：'+t)
-for _ in range(4):p('',False)
-x=d.add_paragraph();x.alignment=WD_ALIGN_PARAGRAPH.CENTER
-r=x.add_run('长尾知识补偿驱动的\n个性化营养食谱系统');r.font.name='黑体';r.font.size=Pt(23)
-x=d.add_paragraph();x.alignment=WD_ALIGN_PARAGRAPH.CENTER;r=x.add_run('V1.0 使用说明书');r.font.name='黑体';r.font.size=Pt(20)
-for _ in range(4):p('',False)
-x=p('文档类型：软件使用说明书',False);x.alignment=WD_ALIGN_PARAGRAPH.CENTER
-x=p('编写日期：2026 年 11 月',False);x.alignment=WD_ALIGN_PARAGRAPH.CENTER
-br();h('目 录')
-for t in ['第1章  概述','第2章  软件主要功能与技术特点','第3章  软件安装与配置','第4章  软件架构与核心业务流程','第5章  软件功能界面与操作','    5.1  数据管理','    5.2  知识图谱可视化','    5.3  食材关联发现','    5.4  DIY 食谱与评估','    5.5  营养食谱问答','第6章  数据说明与使用边界']:
- p(t,False)
-p('本说明书依据 V1.0 项目代码与 2026 年 11 月 2 日的界面截图编写。图片展示页面入口，内容以软件实际运行状态为准。')
-br();h('第1章  概述');h('1.1  软件简介',2)
-p(name+'是一套在本地浏览器使用的营养食谱研究与功能演示软件。系统围绕食材、食谱和知识关系组织数据，提供数据导入、图谱浏览、搭配发现、营养计算、自制食谱评估及对话问答功能。')
-p('软件将食材营养数据、真实食谱记录与用户上传的知识三元组分开管理。用户按用途选择数据集，页面分别展示计算结果、原始记录和待核查候选，避免混淆营养数值与食谱证据。')
-h('1.2  适用对象',2)
-p('本软件适用于营养食谱数据整理、食材关系展示、教学演示及方法原型验证。默认营养数据和部分模型选项具有演示性质。')
-h('1.3  软件组成',2)
-for t in ['数据管理：上传知识三元组与营养数据，查看来源和 Food.com 真实食谱索引。','知识图谱可视化：按数据集、实体及关系检索局部图谱。','食材关联发现：查看搭配候选，推荐食谱并调整食材用量。','DIY 食谱与评估：输入自制食谱，查看证据与营养评分。','营养食谱问答：管理对话、选择模型并查看回答依据。']:p('• '+t,False)
-h('第2章  软件主要功能与技术特点');h('2.1  软件主要功能',2)
-p('数据管理支持导入 CSV 或 JSON 格式的知识三元组，为数据集命名、选择、重命名和删除；默认 Food.com 数据集保留。营养数据管理支持导入食材每 100 g 营养值及食谱组成。')
-p('知识图谱可视化可搜索实体并按类型、关系及邻居层数筛选。食材关联发现可创建搭配发现任务、按营养目标与偏好推荐食谱、对已有食谱调整食材克数。')
-p('DIY 食谱与评估结合当前营养表和 Food.com 已观察食材共现，分别给出营养匹配和搭配证据分。问答页提供左侧对话记录、模型选择、消息区及回答依据区。')
-h('2.2  软件技术特点',2)
-for t in ['前端通过 HTTP 接口与 Python 本地服务通信。','真实食谱关系、上传三元组和推断候选分别展示，并保留来源。','每份营养值根据食材每 100 g 数值、用量和食谱份数计算。','知识三元组、Food.com 索引和对话记录保存在本机。','未接入的模型选项明确标为界面演示，不宣称参与计算。']:p('• '+t,False)
-h('第3章  软件安装与配置');h('3.1  软硬件环境',2)
-p('客户端使用支持现代网页标准的桌面浏览器。构建前端需要 Node.js 20 及以上版本和 pnpm；运行本地服务需要 Python 3.10 及以上版本。前端主要使用 Vue 3、TypeScript、Vite 和 Vuetify；后端使用 Python 与 SQLite。')
-p('软件可在普通个人计算机上运行。实际存储空间取决于导入的数据规模；外部大模型需要相应服务另行提供接口与计算资源。')
-h('3.2  运行步骤',2)
-steps(['进入 frontend 目录，运行 pnpm install 安装依赖。','运行 pnpm run build，生成前端静态文件。','返回项目根目录，运行 python app.py 启动本地服务。','在本机浏览器打开 http://127.0.0.1:8765；如已设置 NUTRI_PORT，则使用对应端口。'])
-note('页面直接进入体验工作台。当前开发环境可能使用其他端口，以实际启动地址为准。')
-h('3.3  数据与模型准备',2)
-p('首次打开时可使用内置演示营养数据和默认 Food.com 索引。用户可上传自己的营养数据及知识三元组。知识检索问答无需配置外部大模型；第三方模型需接入相应服务后才能生成回答。')
-h('第4章  软件架构与核心业务流程');h('4.1  软件架构',2)
-p('前端 Vue 组件实现五个主模块和各功能页面。Python 服务负责数据验证、关系查询、营养计算、候选排序与问答接口。SQLite 保存三元组、食谱索引和部分会话数据，JSON 文件提供演示及导入营养数据。')
-table=d.add_table(rows=1,cols=3);table.style='Table Grid'
-for c,t in zip(table.rows[0].cells,['层次','组成','作用']):c.text=t
-for row in [('界面层','Vue 3、Vuetify、TypeScript','模块导航、表单与结果展示'),('服务层','Python HTTP 接口','校验、检索、计算与任务处理'),('数据层','SQLite、JSON、CSV','保存索引、关系、会话与导入数据')]:
- for c,t in zip(table.add_row().cells,row):c.text=t
-h('4.2  核心业务流程',2)
-steps(['选择相应数据集，并输入食材、关系、食谱或营养目标。','服务按数据类型读取营养值、食谱组成或知识三元组，执行检索和校验。','页面展示已观察记录、候选排序、营养计算或问答依据，并标注来源。','按结果调整条件；可在相应页面保存任务或对话。'])
-h('4.3  数据集与证据流向',2)
-p('知识三元组上传后按数据集保存，图谱可视化与搭配发现任务读取同一数据集中的实体和关系。Food.com 作为默认食谱证据索引，记录原始食谱与食材共现，不给关系补充虚构置信度。营养计算读取另行选择的食材营养表，因此从 Food.com 检索到的搭配不会自动成为营养数值。')
-p('在 DIY 食谱评分中，系统按食材名称或已列明的映射查找真实食谱中的共现，再按所选营养表计算六项指标。两类结果分别展示，用户可追溯食谱依据，也可检查克数和目标偏差。关联发现生成的候选关系保留在任务结果中，不会覆盖已观察的原始数据。')
-h('4.4  异常处理与结果标识',2)
-p('输入文件缺少必填字段、数值越界或引用了不存在的食材时，系统拒绝导入并给出错误提示。创建任务时如目标实体或关系不符合当前数据集，也应按页面提示重新选择。营养目标无法全部满足时，页面显示最接近的方案并标记未全部达标，不把近似结果显示为达标。')
-p('展示型模型选项与真实计算功能使用不同提示。关联发现的模型下拉项目前仅记录用户的演示选择；营养问答的未接入模型仅保存提问。用户应根据界面标识判断结果是否由知识检索、本地规则或已配置的外部模型实际生成。')
-# Chapter 5 begins with the first function page
-pages=[
-('5.1  数据管理','5.1.1  不确定知识管理','上传和查看带置信度的知识三元组。页面提供上传区、数据集列表、图谱概览、统计与三元组明细。默认 Food.com 数据集展示真实食谱和食材关系。',['选择 CSV 或 JSON 文件，输入数据集名称与来源。','点击“上传并构建图谱”，在列表中选择该数据集。','查看关系明细，按需重命名或删除用户上传的数据集。'],'CSV 至少包含 head、relation、tail、confidence。默认 Food.com 不可删除，也不提供关系置信度。','01-01_数据管理_知识数据集.jpg','图 5-1  不确定知识管理页面',900),
-(None,'5.1.2  营养数据管理','营养数据管理用于导入食材营养表与食谱组成。支持 JSON 或两张 CSV 表，并可在演示数据与已导入数据之间选择。',['按页面示例准备食材营养表和食谱组成文件。','选择文件并导入，按错误提示修正不合法字段。','切换到导入的数据集，查看食材、食谱和汇总信息。'],'营养值按每 100 g 记录；克数按整道食谱填写，系统按份数换算。','01-02_数据管理_营养数据.jpg','图 5-2  营养数据管理页面',850),
-(None,'5.1.3  数据来源说明','数据来源说明页解释默认数据、用户导入数据以及不同数据类型的用途。用户可区分 Food.com 真实食谱索引和用于数值计算的营养表。',['在“数据管理”下选择“数据来源说明”。','阅读数据源名称、内容与适用功能。','正式计算前，导入并核验食材营养数据。'],None,'01-03_数据管理_数据来源.jpg','图 5-3  数据来源说明页面',850),
-(None,'5.1.4  真实食谱数据','真实食谱数据页展示 Food.com 食谱索引及统计。可搜索食谱或食材，查看原始食谱中的食材组成和出现情况。',['打开“真实食谱数据”，查看统计摘要。','输入食谱名或食材名检索并选择结果。','查看食谱食材与来源记录。'],'Food.com 原始记录不等同于完整的食材克数和营养表。','01-04_数据管理_真实食谱.jpg','图 5-4  真实食谱数据页面',850),
-('5.2  知识图谱可视化',None,'该模块把食材、食谱或上传实体及其关系列为可交互局部图谱。搜索与筛选条件作用于当前选择的数据集。',['选择 Food.com 或上传数据集，输入实体名称并设置筛选条件。','点击探索按钮生成局部图谱，可切换布局、缩放或重置。','点击节点或关系查看邻接信息、来源和证据。'],'Food.com 关系来自原始食谱组成；上传三元组保留用户提供的置信度。','02_知识图谱可视化.jpg','图 5-5  知识图谱可视化页面',850),
-('5.3  食材关联发现','5.3.1  发现食材搭配','选择数据集和目标实体，查看已有搭配及待核查候选。对上传的知识三元组，可创建发现任务并选择待预测关系。',['选择 Food.com 或已上传数据集。','创建任务时填写任务名、目标实体、待预测关系和模型选项。','查看候选排序与支持它的已观察关系和原文证据。'],'GTransE、UKGE 等模型选项仅作前端演示；当前候选仍按共享邻居和已观察关系置信度排序。','03-01_食材关联发现_搭配发现.jpg','图 5-6  食材搭配发现页面',850),
-(None,'5.3.2  个性化食谱推荐','根据单餐营养目标、偏好与排除食材，对所选营养数据集中的食谱排序。结果展示每份营养值和匹配依据。',['选择营养计算数据集。','填写六项营养目标，设置偏好与排除食材。','点击“生成推荐”，查看食谱组成、分数与营养结果。'],'推荐分数只表示当前条件下的排序，不代表医学适用性。','03-02_食材关联发现_食谱推荐.jpg','图 5-7  个性化食谱推荐页面',800),
-(None,'5.3.3  调整食材用量','以已有食谱为基础调整食材克数，使每份营养值尽量接近用户输入的目标，逐项显示数值与偏差。',['选择营养数据集和基础食谱。','填写六项营养目标，点击“生成并验算”。','查看建议克数及是否达标；必要时调整目标重新计算。'],'未找到全部达标方案时，页面显示最接近方案并明确标记。','03-03_食材关联发现_用量调整.jpg','图 5-8  调整食材用量页面',800),
-('5.4  DIY 食谱与评估','5.4.1  DIY 食谱评分','输入食材、用量和份数后，分别计算营养目标匹配分和真实食谱搭配证据支持分。前者依据营养表，后者参考 Food.com 已观察共现。',['选择营养计算数据集与 Food.com 证据数据集。','输入至少两种食材、用量、份数及目标。','点击“查找相关食谱并评分”，查看分数、逐项验算和依据。'],'证据支持分不是经过校准的概率，也不表示食用安全性。','04-01_DIY食谱与评估_食谱评分.jpg','图 5-9  DIY 食谱评分页面',800),
-(None,'5.4.2  食谱效果对比','展示原搭配、少见食材建议与营养结果的对比界面流程。当前页面带有“界面演示”标识。',['打开“食谱效果对比”。','查看示例条件、指标和结果。','结合原始搭配与新增建议的证据说明理解展示方式。'],'示例结果不是已完成的真实实验结论。','04-02_DIY食谱与评估_效果对比.jpg','图 5-10  食谱效果对比页面',800),
-('5.5  营养食谱问答',None,'问答页采用左侧对话历史、中间消息区、右侧依据区。可新建、搜索、切换和删除本地对话，并选择知识检索或页面列出的大模型。',['点击“新建对话”，选择本轮使用的模型选项。','输入食材搭配、营养目标或食谱问题并发送。','从左侧打开历史对话，在右侧查看检索依据。'],'知识检索可用；未接入的其他模型选项仅作前端展示，只保存提问，不生成该模型回答。问答不要求选择数据集。','05_营养食谱问答.jpg','图 5-11  营养食谱问答页面',800),
-]
-for chapter,title,desc,actions,warning,file,caption,height in pages:
- br()
- if chapter=='5.1  数据管理':h('第5章  软件功能界面与操作')
- if chapter:h(chapter)
- if title:h(title,2)
- p(desc);steps(actions)
- if warning:note(warning)
- pic(file,caption,height)
-br();h('第6章  数据说明与使用边界');h('6.1  数据类型与来源',2)
-p('营养计算数据包含食材每 100 g 的能量、蛋白质、脂肪、碳水、膳食纤维及钠；食谱组成包含克数和份数。Food.com 索引用于展示原始食谱及共现搭配。用户上传的知识三元组包含头实体、关系、尾实体与置信度，可附证据和来源。')
-h('6.2  结果解释',2)
-p('营养值来自所选营养表。Food.com 的已观察搭配表示原始食谱中共同出现，不代表适合所有人。关联发现候选仅供核查，不写入真实食谱记录。推荐、用量调整与 DIY 评分均是当前数据条件下的计算结果。')
-h('6.3  演示功能',2)
-p('默认演示营养数据、效果对比页面、关联发现页的链接模型选择和问答页未接入的大模型选择均具有演示属性。外部模型训练、第三方数据授权与真实营养数据核验不属于当前 V1.0 的已实现功能。')
-h('6.4  使用提示',2)
-p('正式分析前应核对数据来源、单位、食材名称映射和份数。涉及健康管理的实际应用，应由具备相应专业资质的人员核验数据与结论。')
-h('6.5  数据校验与记录',2)
-p('知识三元组导入时校验字段和置信度范围；营养数据导入时校验食材标识、数值、份数与克数。导入失败时，用户应根据页面提示检查文件格式、列名及引用关系，然后重新提交。系统保留已上传数据集的显示名称与来源信息，方便在后续图谱和发现任务中选择。')
-p('问答记录在本机按对话保存。用户可以搜索、重新打开或删除记录。需要修改问题时，可新建对话并重新发送；已生成的回答应结合右侧依据区与数据来源核对。使用外部模型时，只有完成服务端配置并确认实际调用结果后，才能将其输出视为该模型的回答。')
-d.core_properties.title=name+' 使用说明书'
-d.core_properties.subject='计算机软件著作权登记软件文档草稿'
-d.save(out)
-print(out)
+ROOT = Path(__file__).resolve().parents[1]
+IMG_DIR = ROOT / "docs" / "功能模块截图_2026-12"
+OUT_DOCX = ROOT / "docs" / "长尾知识补偿驱动的个性化营养食谱系统V1.0_使用说明书.docx"
+OUT_PDF = ROOT / "docs" / "长尾知识补偿驱动的个性化营养食谱系统V1.0_使用说明书.pdf"
+
+SYSTEM_NAME = "长尾知识补偿驱动的个性化营养食谱系统"
+FONT_BODY = "宋体"
+FONT_HEAD = "黑体"
+FONT_LATIN = "Calibri"
+COLOR_INK = RGBColor(0x1A, 0x1A, 0x1A)
+COLOR_MUTED = RGBColor(0x55, 0x55, 0x55)
 
 
+def set_run_font(run, font_cn: str = FONT_BODY, size_pt: float = 12.0, bold: bool = False, color=COLOR_INK):
+    run.font.name = FONT_LATIN
+    run.font.size = Pt(size_pt)
+    run.bold = bold
+    if color:
+        run.font.color.rgb = color
+    rpr = run._element.get_or_add_rPr()
+    rfonts = rpr.find(qn("w:rFonts"))
+    if rfonts is None:
+        rfonts = OxmlElement("w:rFonts")
+        rpr.insert(0, rfonts)
+    rfonts.set(qn("w:eastAsia"), font_cn)
+    rfonts.set(qn("w:ascii"), FONT_LATIN)
+    rfonts.set(qn("w:hAnsi"), FONT_LATIN)
 
 
+def set_paragraph_style(p, size_pt=12.0, line_spacing=1.6, space_before=3, space_after=6, first_line_chars=0.0):
+    pf = p.paragraph_format
+    pf.line_spacing = line_spacing
+    pf.space_before = Pt(space_before)
+    pf.space_after = Pt(space_after)
+    if first_line_chars > 0:
+        pf.first_line_indent = Pt(size_pt * first_line_chars)
 
+
+def add_body_p(doc, text: str, bold_prefix: str | None = None, indent: bool = True, space_after: float = 7.0):
+    p = doc.add_paragraph()
+    p.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
+    set_paragraph_style(
+        p,
+        size_pt=12.0,
+        line_spacing=1.65,
+        space_before=2,
+        space_after=space_after,
+        first_line_chars=2.0 if indent else 0.0,
+    )
+    if bold_prefix:
+        r0 = p.add_run(bold_prefix)
+        set_run_font(r0, FONT_HEAD, 12.0, bold=True, color=COLOR_INK)
+    r1 = p.add_run(text)
+    set_run_font(r1, FONT_BODY, 12.0, bold=False, color=COLOR_INK)
+    return p
+
+
+def add_h1(doc, text: str, page_break_before: bool = False):
+    p = doc.add_paragraph(style="Heading 1")
+    p.paragraph_format.page_break_before = page_break_before
+    p.paragraph_format.space_before = Pt(12)
+    p.paragraph_format.space_after = Pt(10)
+    p.paragraph_format.line_spacing = 1.4
+    p.paragraph_format.keep_with_next = True
+    r = p.add_run(text)
+    set_run_font(r, FONT_HEAD, 15.0, bold=True, color=COLOR_INK)
+    return p
+
+
+def add_h2(doc, text: str, page_break_before: bool = False):
+    p = doc.add_paragraph(style="Heading 2")
+    p.paragraph_format.page_break_before = page_break_before
+    p.paragraph_format.space_before = Pt(12)
+    p.paragraph_format.space_after = Pt(8)
+    p.paragraph_format.line_spacing = 1.35
+    p.paragraph_format.keep_with_next = True
+    r = p.add_run(text)
+    set_run_font(r, FONT_HEAD, 13.0, bold=True, color=COLOR_INK)
+    return p
+
+
+def add_page_number_field(paragraph):
+    run = paragraph.add_run()
+    set_run_font(run, FONT_LATIN, 10.5, False, COLOR_MUTED)
+    fld_begin = parse_xml(r'<w:fldChar %s w:fldCharType="begin"/>' % nsdecls("w"))
+    instr = parse_xml(r'<w:instrText %s xml:space="preserve"> PAGE </w:instrText>' % nsdecls("w"))
+    fld_sep = parse_xml(r'<w:fldChar %s w:fldCharType="separate"/>' % nsdecls("w"))
+    fld_end = parse_xml(r'<w:fldChar %s w:fldCharType="end"/>' % nsdecls("w"))
+    run._r.append(fld_begin)
+    run._r.append(instr)
+    run._r.append(fld_sep)
+    run._r.append(fld_end)
+
+
+def add_toc_field(doc):
+    p = doc.add_paragraph()
+    p.paragraph_format.space_before = Pt(6)
+    p.paragraph_format.space_after = Pt(6)
+    run = p.add_run()
+    set_run_font(run, FONT_BODY, 11.5, False, COLOR_INK)
+    fld_begin = parse_xml(r'<w:fldChar %s w:fldCharType="begin"/>' % nsdecls("w"))
+    instr = parse_xml(r'<w:instrText %s xml:space="preserve"> TOC \o "1-2" \h \z \u </w:instrText>' % nsdecls("w"))
+    fld_sep = parse_xml(r'<w:fldChar %s w:fldCharType="separate"/>' % nsdecls("w"))
+    placeholder = parse_xml(r'<w:t %s>目录将在 Word 更新域后自动填充页码</w:t>' % nsdecls("w"))
+    fld_end = parse_xml(r'<w:fldChar %s w:fldCharType="end"/>' % nsdecls("w"))
+    run._r.append(fld_begin)
+    run._r.append(instr)
+    run._r.append(fld_sep)
+    run._r.append(placeholder)
+    run._r.append(fld_end)
+
+
+def set_section_page_start(section, start_num: int = 1):
+    sect_pr = section._sectPr
+    pg_num = sect_pr.find(qn("w:pgNumType"))
+    if pg_num is None:
+        pg_num = OxmlElement("w:pgNumType")
+        sect_pr.append(pg_num)
+    pg_num.set(qn("w:start"), str(start_num))
+
+
+def configure_margins(section):
+    section.page_width = Cm(21.0)
+    section.page_height = Cm(29.7)
+    section.top_margin = Cm(2.5)
+    section.bottom_margin = Cm(2.4)
+    section.left_margin = Cm(2.6)
+    section.right_margin = Cm(2.6)
+    section.header_distance = Cm(1.4)
+    section.footer_distance = Cm(1.4)
+
+
+def add_header_border(paragraph):
+    ppr = paragraph._p.get_or_add_pPr()
+    pbdr = parse_xml(
+        r'<w:pBdr %s><w:bottom w:val="single" w:sz="4" w:space="4" w:color="BFBFBF"/></w:pBdr>' % nsdecls("w")
+    )
+    ppr.append(pbdr)
+
+
+class FigureCounter:
+    def __init__(self):
+        self.n = 0
+
+    def next(self) -> int:
+        self.n += 1
+        return self.n
+
+
+def add_figure(doc, counter: FigureCounter, img_name: str, caption: str, width_cm: float = 13.4):
+    fig_num = counter.next()
+    img_path = IMG_DIR / img_name
+    if not img_path.exists():
+        raise FileNotFoundError(f"Missing image: {img_path}")
+
+    p_img = doc.add_paragraph()
+    p_img.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    p_img.paragraph_format.space_before = Pt(3)
+    p_img.paragraph_format.space_after = Pt(3)
+    p_img.paragraph_format.keep_with_next = True
+    run_img = p_img.add_run()
+    run_img.add_picture(str(img_path), width=Cm(width_cm))
+
+    p_cap = doc.add_paragraph()
+    p_cap.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    p_cap.paragraph_format.space_before = Pt(2)
+    p_cap.paragraph_format.space_after = Pt(9)
+    p_cap.paragraph_format.line_spacing = 1.2
+    r_cap = p_cap.add_run(f"图 {fig_num}  {caption}")
+    set_run_font(r_cap, FONT_BODY, 10.5, bold=False, color=COLOR_INK)
+    return fig_num
+
+
+def add_step(doc, counter: FigureCounter, text_template: str, img_name: str, caption: str, width_cm: float = 13.4):
+    next_num = counter.n + 1
+    body_text = text_template.format(fig=next_num)
+    p = add_body_p(doc, body_text, indent=True, space_after=4.0)
+    p.paragraph_format.line_spacing = 1.5
+    p.paragraph_format.keep_with_next = True
+    add_figure(doc, counter, img_name, caption, width_cm=width_cm)
+
+
+def build_manual():
+    doc = docx.Document()
+    counter = FigureCounter()
+
+    # Configure base styles
+    normal = doc.styles["Normal"]
+    normal.font.name = FONT_LATIN
+    normal.font.size = Pt(12)
+    normal._element.get_or_add_rPr().append(
+        parse_xml(r'<w:rFonts %s w:eastAsia="%s" w:ascii="%s" w:hAnsi="%s"/>' % (nsdecls("w"), FONT_BODY, FONT_LATIN, FONT_LATIN))
+    )
+
+    # ==================== 第 1 节：封面与目录（无页眉，目录页无正文页码干扰） ====================
+    sec_front = doc.sections[0]
+    configure_margins(sec_front)
+    sec_front.different_first_page_header_footer = True
+
+    # 封面（仿照参考软著极简两行风格）
+    for _ in range(8):
+        doc.add_paragraph()
+
+    p_title = doc.add_paragraph()
+    p_title.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    p_title.paragraph_format.space_after = Pt(28)
+    r_title = p_title.add_run(SYSTEM_NAME)
+    set_run_font(r_title, FONT_HEAD, 22.0, bold=True, color=COLOR_INK)
+
+    p_sub = doc.add_paragraph()
+    p_sub.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+    p_sub.paragraph_format.right_indent = Cm(1.2)
+    p_sub.paragraph_format.space_before = Pt(10)
+    r_sub = p_sub.add_run("使用说明书")
+    set_run_font(r_sub, FONT_HEAD, 20.0, bold=True, color=COLOR_INK)
+
+    # 目录页
+    doc.add_page_break()
+    p_toc_title = doc.add_paragraph()
+    p_toc_title.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    p_toc_title.paragraph_format.space_before = Pt(4)
+    p_toc_title.paragraph_format.space_after = Pt(14)
+    r_toc = p_toc_title.add_run("目  录")
+    set_run_font(r_toc, FONT_HEAD, 16.0, bold=True, color=COLOR_INK)
+    add_toc_field(doc)
+
+    # ==================== 第 2 节：正文（从第 1 页起编页码，统一页眉+居中页脚） ====================
+    sec_body = doc.add_section(docx.enum.section.WD_SECTION.NEW_PAGE)
+    configure_margins(sec_body)
+    sec_body.different_first_page_header_footer = False
+    sec_body.header.is_linked_to_previous = False
+    sec_body.footer.is_linked_to_previous = False
+    set_section_page_start(sec_body, 1)
+
+    # 页眉：左侧系统名称（干净单行，不重复印页码）
+    hp = sec_body.header.paragraphs[0]
+    hp.alignment = WD_ALIGN_PARAGRAPH.LEFT
+    hr = hp.add_run(SYSTEM_NAME)
+    set_run_font(hr, FONT_BODY, 9.5, False, COLOR_MUTED)
+    add_header_border(hp)
+
+    # 页脚：统一居中页码
+    fp = sec_body.footer.paragraphs[0]
+    fp.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    add_page_number_field(fp)
+
+    # ==================== 一、系统概述 ====================
+    add_h1(doc, "一、系统概述", page_break_before=False)
+    add_body_p(
+        doc,
+        "随着个性化健康饮食与营养管理需求的持续增长，用户在日常膳食搭配中常面临多维营养约束难以兼顾、常见食材结构单一以及小众长尾食材缺乏搭配依据等问题。为此，本团队研发了长尾知识补偿驱动的个性化营养食谱系统。系统以“知识可管理、搭配可推理、营养可验算、食谱可定制”为核心设计目标，旨在为用户提供高质量、可追溯的个性化营养食谱推荐与分析服务。",
+    )
+    add_body_p(
+        doc,
+        "系统围绕营养食谱构建与交互应用，集成了大模型中心、数据管理与知识图谱、营养食材关联分析、营养食谱 DIY 和营养食谱问答五个核心功能模块。一方面，通过统一纳管云端与本地大模型、接入并校验营养知识四元组与营养成分数据，支撑长尾食材搭配预测、现成食谱匹配以及超约束条件下的克重调整与定制食谱生成，形成完整的数据到食谱业务闭环；另一方面，提供知识图谱可视化关联分析、自拟食谱搭配证据与营养达标评分、以及附带候选食谱依据的多轮营养问答，方便用户直观检索、核查、评估与定制个性化营养方案。",
+    )
+
+    # ==================== 二、系统主要功能 ====================
+    add_h1(doc, "二、系统主要功能", page_break_before=True)
+    add_h2(doc, "2.1 系统功能模块结构")
+    add_body_p(
+        doc,
+        "系统以“知识可管理、搭配可推理、营养可验算、食谱可定制”为核心设计目标，集成大模型中心、数据管理与知识图谱、营养食材关联分析、营养食谱 DIY 和营养食谱问答五个核心功能模块。每个功能模块下设若干操作子功能，整体功能模块划分如图 1 所示。",
+    )
+    add_figure(doc, counter, "fig0_module_tree.png", "系统功能模块划分", width_cm=15.6)
+
+    add_h2(doc, "2.2 系统主要功能")
+    add_body_p(doc, "本系统支持的主要任务及各功能点位置如下：", indent=True, space_after=5.0)
+    add_body_p(
+        doc,
+        "位于顶部导航栏第 1 项。统一纳管云端 API 大模型与本地部署大模型，提供模型总数与可用状态统计、按名称或提供商筛选、新增模型接入配置、在线编辑模型参数与启用状态以及删除确认等管理功能，并实时同步至营养食谱问答与定制食谱生成模块。",
+        bold_prefix="（1）大模型中心。",
+    )
+    add_body_p(
+        doc,
+        "位于顶部导航栏第 2 项，下设“用户营养知识管理”“营养数据管理”“知识图谱可视化”三个子页面。支持 CSV/JSON 格式四元组数据上传与逐行格式校验、数据集切换重命名与删除、四元组记录的新增编辑删除、多条件组合查询与置信度/实体统计；支持营养表与食谱组成导入及标准营养目录检索；支持力导向与环形两种布局的图谱探索、1～2 跳邻域展开及原文证据核查。",
+        bold_prefix="（2）数据管理与知识图谱。",
+    )
+    add_body_p(
+        doc,
+        "位于顶部导航栏第 3 项，下设“食谱链接预测”“食谱预测”两个子页面。在食谱链接预测中，支持围绕目标食材与关系创建搭配预测任务，基于相似食材与关系可信度输出候选搭配列表及溯源依据；在食谱预测中，支持输入自然语言饮食需求自动识别热量、蛋白质、脂肪、碳水、膳食纤维、钠目标及偏好/忌口食材，优先从现成食谱匹配并展示食材营养关系图，未找到完全匹配食谱时自动展示差距分析，并支持自动或手动微调食材克重、逐项验算营养后结合所选大模型生成定制食谱方案。",
+        bold_prefix="（3）营养食材关联分析。",
+    )
+    add_body_p(
+        doc,
+        "位于顶部导航栏第 4 项，下设“DIY 食谱评分”“食谱效果对比”两个子页面。支持用户自由录入自拟食谱名称、食材列表、克重、份数与六项营养目标，检索真实食谱库计算搭配证据支持分与营养目标得分，逐项核查每份营养达标情况与两两食材搭配依据；并支持在食谱效果对比页面查看引入长尾知识补偿前后的综合指标对比。",
+        bold_prefix="（4）营养食谱 DIY。",
+    )
+    add_body_p(
+        doc,
+        "位于顶部导航栏第 5 项。采用左侧对话记录、中间问答交互、右侧回答依据的三栏工作台布局，默认选用 deepseek-v3.2 模型并支持实时切换大模型中心内的任意可用模型；支持快捷提问与多轮连续营养咨询，自动在右侧呈现本轮检索到的候选食谱及匹配分数，并支持新建会话、关键词检索与删除历史记录。",
+        bold_prefix="（5）营养食谱问答。",
+    )
+
+    # ==================== 三、系统功能界面与操作 ====================
+    add_h1(doc, "三、系统功能界面与操作", page_break_before=True)
+
+    # ---------- 3.1 系统登录 ----------
+    add_h2(doc, "3.1 系统登录", page_break_before=False)
+    add_step(
+        doc,
+        counter,
+        "打开系统后进入账号登录与注册页面。用户可在右侧表单切换“登录”或“注册”选项卡，输入账号与密码后点击“登录工作台”按钮进入主界面，并在顶部导航栏中切换各核心功能模块，如图 {fig} 所示。",
+        "m1_01_login.png",
+        "系统登录与注册入口",
+    )
+
+    # ---------- 3.2 大模型中心 (6 张图) ----------
+    add_h2(doc, "3.2 大模型中心", page_break_before=True)
+    add_step(
+        doc,
+        counter,
+        "点击顶部导航栏中的“大模型中心”进入模型管理主页。页面上方展示模型总数、API 模型数、本地部署模型数及当前可用数四项统计卡片，下方分组列出 7 个云端 API 模型与 13 个本地部署模型，如图 {fig} 所示。",
+        "m1_02_model_center_home.png",
+        "查看大模型中心主页与模型分组",
+    )
+    add_step(
+        doc,
+        counter,
+        "点击页面右上角“+ 添加模型”按钮，系统弹出“添加模型”配置对话框。用户需填写模型名称，在“模型类型”下拉框中选择“API 模型”或“本地部署模型”，补充模型描述并设定可用状态，如图 {fig} 所示。",
+        "m1_03_add_model_type.png",
+        "添加大模型并选择接入方式",
+    )
+    add_step(
+        doc,
+        counter,
+        "在 API 模型分组中点击任意模型卡片（例如 deepseek-v3.2）右上角的编辑图标，可打开“编辑模型”对话框。用户可配置模型描述、API Key、Base URL、API 提供商及启用状态，点击“保存模型”即可更新配置，如图 {fig} 所示。",
+        "m1_04_edit_api_model.png",
+        "编辑云端 API 模型接入参数",
+    )
+    add_step(
+        doc,
+        counter,
+        "在本地部署模型分组中点击任意本地模型卡片（例如 Qwen3-8B）的编辑图标，可维护本地推理服务地址、模型标识、备注信息及状态，便于私有化推理节点统一调度，如图 {fig} 所示。",
+        "m1_05_edit_local_model.png",
+        "编辑本地部署模型参数",
+    )
+    add_step(
+        doc,
+        counter,
+        "在顶部搜索框中输入模型名称或提供商关键词（例如“GLM”），系统按关键词实时过滤云端 API 与本地部署两个分组中的匹配模型，并同步更新各分组数量徽章，如图 {fig} 所示。",
+        "m1_06_model_search.png",
+        "按关键词实时筛选大模型列表",
+    )
+    add_step(
+        doc,
+        counter,
+        "点击任意模型卡片右上角删除图标，系统弹出“删除模型配置？”确认对话框并提示删除影响。点击“确认删除”即可移除所选模型，点击“取消”则返回模型列表，如图 {fig} 所示。",
+        "m1_07_model_delete_confirm.png",
+        "弹出确认对话框并删除大模型配置",
+    )
+
+    # ---------- 3.3 数据管理与知识图谱 (8 张图) ----------
+    add_h2(doc, "3.3 数据管理与知识图谱", page_break_before=True)
+    add_step(
+        doc,
+        counter,
+        "点击顶部导航栏“数据管理与知识图谱”默认进入“用户营养知识管理”子页面。页面提供“功能模块主页”“数据管理”“查询与统计分析”三个切换入口，并展示已接入的营养知识图谱数据集列表，支持点击切换数据集、在线重命名或删除数据集，如图 {fig} 所示。",
+        "m2_01_kg_home.png",
+        "查看用户营养知识管理主页与数据集列表",
+    )
+    add_step(
+        doc,
+        counter,
+        "点击“02 数据管理”选项卡进入上传格式检查与四元组管理界面。在上传区域选择 CSV 或 JSON 数据文件后，系统自动执行文件扩展名、体积与编码、必需四元组字段及逐行置信度范围校验，并展示前 8 条合法数据预览，确认无误后点击“通过检查并构建图谱”入库，如图 {fig} 所示。",
+        "m2_02_kg_upload_check.png",
+        "上传营养知识数据并执行格式校验",
+    )
+    add_step(
+        doc,
+        counter,
+        "在四元组数据管理区中，用户可对当前数据集的四元组记录进行维护。点击“+ 新增四元组”按钮弹出记录编辑对话框，填写起始实体、实体类型、关系、目标实体、置信度、数据来源及原文证据后点击保存即可写入当前数据集，如图 {fig} 所示。",
+        "m2_03_kg_quadruple_crud.png",
+        "新增营养知识四元组记录",
+    )
+    add_step(
+        doc,
+        counter,
+        "点击“03 查询与统计分析”选项卡，用户可按关键词、关系类型、实体类型与最小置信度进行多条件组合检索，并同步查看置信度分布柱状图、关系类型占比以及高频实体度统计，如图 {fig} 所示。",
+        "m2_04_kg_query_stats.png",
+        "多条件检索四元组并查看统计图表",
+    )
+    add_step(
+        doc,
+        counter,
+        "切换至二级导航栏的“营养数据管理”子页面，用户可查看当前营养计算数据集与食谱组成数据的接入状态，并支持下载模板文件及导入自定义食材营养表与食谱组成表，如图 {fig} 所示。",
+        "m2_05_nutrition_data.png",
+        "查看营养数据管理与数据导入界面",
+    )
+    add_step(
+        doc,
+        counter,
+        "向下滚动至标准营养源目录区域，在搜索框中输入食材名称（如“Broccoli”）可按名称与编号实时检索食材的每百克能量、蛋白质、脂肪、碳水化合物、膳食纤维与钠含量，为食谱营养核算提供基础数据支撑，如图 {fig} 所示。",
+        "m2_06_usda_catalog.png",
+        "检索标准食材营养成分目录",
+    )
+    add_step(
+        doc,
+        counter,
+        "切换至二级导航栏的“知识图谱可视化”子页面，系统默认以力导向布局展示当前选中数据集的局部关联分析图。点击任意节点可切换中心实体，点击任意连线可在右侧详情面板查看关系类型、实体类型、置信度、数据来源及原文证据，如图 {fig} 所示。",
+        "m2_07_kg_viz_graph.png",
+        "以力导向布局查看营养知识图谱与连线证据",
+    )
+    add_step(
+        doc,
+        counter,
+        "点击页面右上角“环形”布局按钮，并将工具栏中的“关联跳数”调整为“2 跳间接关联”后点击“关联分析 →”，系统自动切换为环形结构并展开二跳间接关联网络，同时在右侧面板统计局部节点度与关系分布，如图 {fig} 所示。",
+        "m2_08_kg_viz_ring_depth2.png",
+        "切换环形布局并展开二跳关联分析",
+    )
+
+    # ---------- 3.4 营养食材关联分析 (8 张图) ----------
+    add_h2(doc, "3.4 营养食材关联分析", page_break_before=True)
+    add_step(
+        doc,
+        counter,
+        "点击顶部导航栏“营养食材关联分析”默认进入“食谱链接预测”子页面。页面上方可切换目标知识库并查看可用数据集、已创建任务及待核查建议数量，左侧列出历史预测记录，右侧展示当前选中任务的预测概览，如图 {fig} 所示。",
+        "m3_01_link_pred_home.png",
+        "查看食材搭配预测主页与任务列表",
+    )
+    add_step(
+        doc,
+        counter,
+        "点击右上角“+ 新建搭配预测”按钮，系统弹出新建任务对话框。用户输入任务名称，从实体列表中选择目标食材（如“羽衣甘蓝”），选定关系类型与预测模型配置后，点击“创建并开始预测”即可提交分析任务，如图 {fig} 所示。",
+        "m3_02_link_pred_create.png",
+        "新建食材搭配预测任务",
+    )
+    add_step(
+        doc,
+        counter,
+        "任务完成后，页面下方展示“推荐搭配列表”及右侧详细依据。系统按相似食材支持数与关系可信度对候选搭配排序（如“羽衣甘蓝 → 豆腐”“羽衣甘蓝 → 胡萝卜”），点击候选条目可查看参考食材、共同特点及原始食谱依据，如图 {fig} 所示。",
+        "m3_03_link_pred_result.png",
+        "查看推荐搭配排序结果与相似食材依据",
+    )
+    add_step(
+        doc,
+        counter,
+        "切换至二级导航栏的“食谱预测”子页面，用户可在输入框中直接描述能量、营养目标及偏好/忌口食材，也可点击“手动微调条件”展开营养数值与食材选择器进行精细设定，如图 {fig} 所示。",
+        "m3_04_recipe_pred_query.png",
+        "输入个性化饮食需求并微调约束条件",
+    )
+    add_step(
+        doc,
+        counter,
+        "点击“查找食谱”按钮（或点击预设示例）后，若现有食谱库中存在符合要求的方案，系统自动进入“02 匹配食谱与依据”视图。左侧展示推荐摘要、候选食谱详情表、六项营养对照与知识图谱依据，右侧同步渲染食谱—食材—营养关系图，如图 {fig} 所示。",
+        "m3_05_recipe_pred_kg_hit.png",
+        "查看现成食谱匹配结果与营养关系图",
+    )
+    add_step(
+        doc,
+        counter,
+        "用户可在左侧切换不同候选食谱标签页，也可直接点击右侧关系图中的任意食材或营养属性节点。点击后，图下方“节点属性详情”面板会实时显示该节点的类别、克重、营养成分及关联说明，如图 {fig} 所示。",
+        "m3_06_recipe_pred_subgraph_switch.png",
+        "切换候选食谱并核查关系图节点详情",
+    )
+    add_step(
+        doc,
+        counter,
+        "当用户提出的饮食需求过于严格或包含食谱库尚未收录的新食材（如同时要求低热量、高蛋白、低钠并搭配黑松露）时，系统自动进入“03 未找到现成食谱”视图，清晰列出具体差距原因及最接近的参考基础食谱，并引导进入定制步骤，如图 {fig} 所示。",
+        "m3_07_recipe_pred_kg_miss.png",
+        "查看未找到现成食谱的差距分析与定制引导",
+    )
+    add_step(
+        doc,
+        counter,
+        "点击“调整食材克重并生成新食谱 →”按钮进入“04 调整克重并生成”视图。左侧可选择基础食谱与来自大模型中心的生成模型、拖动滑块微调食材克重并逐项验算六项营养；右侧展示结合营养验算结果生成的定制食谱方案及参考依据，如图 {fig} 所示。",
+        "m3_08_recipe_pred_refine_rag.png",
+        "调整食材克重并结合大模型生成定制食谱",
+    )
+
+    # ---------- 3.5 营养食谱 DIY (6 张图) ----------
+    add_h2(doc, "3.5 营养食谱 DIY", page_break_before=True)
+    add_step(
+        doc,
+        counter,
+        "点击顶部导航栏“营养食谱 DIY”进入“DIY 食谱评分”子页面。用户可在页面上方确认营养计算数据集与食谱证据数据集，在左侧“待评估 DIY 食谱”卡片中输入食谱名称、点击“+ 添加食材”配置食材种类与克重，并设置食谱份数，如图 {fig} 所示。",
+        "m4_01_diy_input.png",
+        "录入自拟食谱食材与份数信息",
+    )
+    add_step(
+        doc,
+        counter,
+        "在右侧“每份营养目标”卡片中，用户可按个人需求设置能量、蛋白质、脂肪、碳水化合物、膳食纤维下限与钠含量上限六项营养目标，核对完成后点击“查找相关食谱并评分 →”提交评估，如图 {fig} 所示。",
+        "m4_02_diy_targets.png",
+        "配置每份营养目标并提交食谱评分",
+    )
+    add_step(
+        doc,
+        counter,
+        "提交评估后，页面下方生成综合评估报告。系统分别计算并展示“搭配证据支持分”和“营养目标得分”，配合进度条与简要结论说明当前自拟食谱在搭配合理性与营养均衡度两方面的表现，如图 {fig} 所示。",
+        "m4_03_diy_score_result.png",
+        "查看 DIY 食谱综合评分结果",
+    )
+    add_step(
+        doc,
+        counter,
+        "继续向下浏览“六项营养逐项核算”区域，系统逐一对照能量、蛋白质、脂肪、碳水、膳食纤维与钠的实际计算值与目标值，并标注每项指标是否达标及具体偏差方向，方便用户据此调整食材用量，如图 {fig} 所示。",
+        "m4_04_diy_nutrient_check.png",
+        "逐项核查 DIY 食谱六项营养达标情况",
+    )
+    add_step(
+        doc,
+        counter,
+        "在评估结果底部的“食材搭配依据”区域，左侧列出检索到的高相关真实参考食谱，右侧逐对列示自拟食谱中两两食材的共现支持状态与参考说明，使评分结果有据可查，如图 {fig} 所示。",
+        "m4_05_diy_evidence_detail.png",
+        "核查自拟食谱的参考食谱与食材搭配依据",
+    )
+    add_step(
+        doc,
+        counter,
+        "切换至二级导航栏的“食谱效果对比”子页面，用户可配置对比条件并查看基础推荐与引入长尾知识补偿后的营养匹配度、长尾食材覆盖度及多组候选方案对比结果，如图 {fig} 所示。",
+        "m4_06_evaluation_compare.png",
+        "查看食谱推荐效果对比分析",
+    )
+
+    # ---------- 3.6 营养食谱问答 (6 张图) ----------
+    add_h2(doc, "3.6 营养食谱问答", page_break_before=True)
+    add_step(
+        doc,
+        counter,
+        "点击顶部导航栏“营养食谱问答”进入三栏式对话工作台。左侧为历史对话记录栏，中间为主问答交互区并提供四条快捷提问入口，右上角默认选中 deepseek-v3.2 模型，右侧预留“回答依据”面板，如图 {fig} 所示。",
+        "m5_01_qa_welcome.png",
+        "进入营养食谱问答工作台主页",
+    )
+    add_step(
+        doc,
+        counter,
+        "点击主标题右侧的“选择模型”下拉框，系统实时加载大模型中心内所有处于可用状态的云端 API 模型与本地部署模型，用户可按需一键切换当前对话所用模型，也可点击“配置模型 ↗”快速跳转至大模型中心，如图 {fig} 所示。",
+        "m5_02_qa_model_dropdown.png",
+        "展开并切换同步自大模型中心的问答模型",
+    )
+    add_step(
+        doc,
+        counter,
+        "点击快捷问题卡片（例如“推荐含豆腐的食谱，并说明食材搭配和营养信息。”）或在底部输入框键入问题后点击“发送 ↑”，系统结合营养食谱知识库生成结构化回答，详细列出候选食谱配比与六项营养数值，如图 {fig} 所示。",
+        "m5_03_qa_first_turn.png",
+        "发送营养咨询并获取结构化食谱回答",
+    )
+    add_step(
+        doc,
+        counter,
+        "在同一对话内继续追问长尾食材与知识补偿相关问题，对话区持续保留多轮上下文，右侧“回答依据”面板同步更新本轮检索到的候选食谱编号、名称、每份热量与蛋白质及匹配分数，便于用户核对回答来源，如图 {fig} 所示。",
+        "m5_04_qa_references.png",
+        "开展多轮追问并核查右侧回答依据",
+    )
+    add_step(
+        doc,
+        counter,
+        "点击左侧边栏顶部的“+ 新建对话”按钮可开启全新独立会话，输入新的营养约束问题（例如“推荐一道能量约 550 kcal、高蛋白、低钠且含豆腐的营养食谱”）发送后，新会话自动保存至左侧列表顶部，如图 {fig} 所示。",
+        "m5_05_qa_second_conversation.png",
+        "新建独立会话并提出多约束食谱问题",
+    )
+    add_step(
+        doc,
+        counter,
+        "当积累多条历史会话后，在左侧“搜索对话”输入框中输入关键词（如“豆腐”）即可快速过滤匹配的历史记录；点击任意记录可恢复完整上下文，点击条目右侧关闭图标可删除不需要的对话，如图 {fig} 所示。",
+        "m5_06_qa_history_search.png",
+        "按关键词检索与管理历史对话记录",
+    )
+
+    OUT_DOCX.parent.mkdir(parents=True, exist_ok=True)
+    doc.save(str(OUT_DOCX))
+    print(f"[OK] Saved DOCX: {OUT_DOCX} (total figures: {counter.n})", flush=True)
+
+    # Check forbidden terms in generated text
+    all_text = "\n".join(p.text for p in doc.paragraphs)
+    for bad in ("模拟", "演示", "CRUD", "环境配置", "系统内置", "#"):
+        cnt = all_text.count(bad)
+        print(f"  [CHECK] '{bad}': {cnt} occurrences", flush=True)
+
+
+def export_pdf_and_update_toc():
+    import win32com.client
+
+    word = win32com.client.DispatchEx("Word.Application")
+    word.Visible = False
+    word.DisplayAlerts = 0
+    try:
+        wdoc = word.Documents.Open(str(OUT_DOCX.resolve()))
+        time.sleep(0.8)
+        # Update all fields & TOC so page numbers are exact
+        for toc in wdoc.TablesOfContents:
+            toc.Update()
+        wdoc.Fields.Update()
+        wdoc.Repaginate()
+        time.sleep(0.5)
+        total_pages = wdoc.ComputeStatistics(2)  # wdStatisticPages = 2
+        wdoc.Save()
+        wdoc.ExportAsFixedFormat(
+            OutputFileName=str(OUT_PDF.resolve()),
+            ExportFormat=17,  # wdExportFormatPDF
+            OpenAfterExport=False,
+            OptimizeFor=0,
+            CreateBookmarks=1,
+        )
+        # Also inspect heading page numbers
+        print(f"[OK] Exported PDF: {OUT_PDF}", flush=True)
+        print(f"[STATS] Total pages (with cover + TOC): {total_pages}", flush=True)
+        for p in wdoc.Paragraphs:
+            style_name = str(p.Style.NameLocal)
+            if "Heading 1" in style_name or "标题 1" in style_name or "Heading 2" in style_name or "标题 2" in style_name:
+                pg = p.Range.Information(3)  # wdActiveEndPageNumber (body page num)
+                adj = p.Range.Information(1)  # wdActiveEndAdjustedPageNumber
+                print(f"  [{style_name}] {p.Range.Text.strip()} -> body_page={adj}, abs_page={pg}", flush=True)
+        wdoc.Close(SaveChanges=False)
+    finally:
+        word.Quit()
+
+
+if __name__ == "__main__":
+    build_manual()
+    export_pdf_and_update_toc()

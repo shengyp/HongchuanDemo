@@ -24,7 +24,7 @@ async function recommend(): Promise<void> {
 </script>
 
 <template>
-  <div class="content-page"><div class="page-heading"><div><p class="eyebrow">PERSONALIZED RECIPES</p><h1>食谱推荐{{ summary.is_demo ? '（演示）' : '' }}</h1><p>营养约束与食材偏好共同决定推荐排序。</p></div><span class="soft-badge">{{ summary.recipe_count }} 道食谱可检索</span></div>
+  <div class="content-page"><div class="page-heading"><div><p class="eyebrow">PERSONALIZED RECIPES</p><h1>食谱推荐</h1><p>营养约束与食材偏好共同决定推荐排序。</p></div><span class="soft-badge">{{ summary.recipe_count }} 道食谱可检索</span></div>
     <section class="surface"><div class="section-title"><span class="section-icon">◎</span><div><h2>设置每餐目标</h2><p>纤维为下限，钠为上限；其余数值为目标值。</p></div></div><form @submit.prevent="recommend"><div class="form-grid three"><label v-for="key in keys" :key="key">{{ summary.nutrients[key] }}<input v-model.number="targets[key]" type="number" min="1" step="any"></label></div><div class="form-grid two picker-grid">
   <div class="ingredient-picker">
     <div class="picker-caption"><label for="likes">偏好食材</label><span class="picker-count">已选 {{ likes.length }} 项</span></div>

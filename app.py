@@ -11,12 +11,13 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 import auth
-from assistant_service import answer, model_catalog, model_status
+from assistant_service import _load_kg_pairing_edges, answer, model_catalog, model_status, predict_recipe_qa, rag_generate_recipe
 from core import Engine, NUTRIENTS
 from csv_import import parse_csv_dataset
 from generator import generate
 import foodcom_service
 import kg_service
+import model_service
 import prediction_service
 import diy_confidence
 
@@ -133,9 +134,12 @@ class Handler(BaseHTTPRequestHandler):
                     query = parse_qs(urlparse(self.path).query)
                     return self.send_json(kg_service.triples(
                         query.get("dataset_id", [None])[0], query.get("q", [""])[0],
-                        query.get("page", [1])[0], query.get("page_size", [20])[0]))
+                        query.get("page", [1])[0], query.get("page_size", [20])[0],
+                        query.get("relation", [""])[0], query.get("min_confidence", [None])[0]))
                 except ValueError as error:
                     return self.send_json({"error": str(error)}, 400)
+            if route == "/api/model-center":
+                return self.send_json(model_service.list_models())
             if route == "/api/models":
                 return self.send_json(model_catalog())
             if route == "/api/model/status":
@@ -228,10 +232,18 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         global ENGINE
         route = urlparse(self.path).path
-        if route not in ("/api/register", "/api/login", "/api/logout", "/api/chat", "/api/recommend", "/api/generate", "/api/import", "/api/import-csv", "/api/reset", "/api/kg/import", "/api/kg/datasets/rename", "/api/kg/datasets/delete", "/api/kg/prediction-tasks", "/api/diy/assess"):
+        if route not in (
+            "/api/register", "/api/login", "/api/logout", "/api/chat", "/api/recommend",
+            "/api/generate", "/api/import", "/api/import-csv", "/api/reset",
+            "/api/kg/import", "/api/kg/validate", "/api/kg/datasets/rename", "/api/kg/datasets/delete",
+            "/api/kg/triples/create", "/api/kg/triples/update", "/api/kg/triples/delete",
+            "/api/kg/prediction-tasks", "/api/diy/assess",
+            "/api/model-center/create", "/api/model-center/update", "/api/model-center/delete",
+            "/api/recipe-qa/predict", "/api/recipe-qa/rag-generate",
+        ):
             return self.send_json({"error": "路径不存在"}, 404)
         try:
-            body = self.read_body(30_000_000 if route == "/api/kg/import" else 10_000_000)
+            body = self.read_body(30_000_000 if route in ("/api/kg/import", "/api/kg/validate") else 10_000_000)
             if route == "/api/register":
                 user = auth.register(body.get("username"), body.get("password"))
                 token = auth.create_session(user["id"])
@@ -250,10 +262,41 @@ class Handler(BaseHTTPRequestHandler):
                 return
             if route == "/api/kg/import":
                 return self.send_json(kg_service.import_dataset(body), 201)
+            if route == "/api/kg/validate":
+                return self.send_json(kg_service.validate_dataset(body))
             if route == "/api/kg/datasets/rename":
                 return self.send_json(kg_service.rename_dataset(body.get("dataset_id"), body.get("name")))
             if route == "/api/kg/datasets/delete":
                 return self.send_json(kg_service.delete_dataset(body.get("dataset_id")))
+            if route == "/api/kg/triples/create":
+                return self.send_json(kg_service.create_triple(body), 201)
+            if route == "/api/kg/triples/update":
+                return self.send_json(kg_service.update_triple(body.get("id"), body))
+            if route == "/api/kg/triples/delete":
+                return self.send_json(kg_service.delete_triple(body.get("id")))
+            if route == "/api/model-center/create":
+                return self.send_json(model_service.create_model(body), 201)
+            if route == "/api/model-center/update":
+                return self.send_json(model_service.update_model(body.get("id"), body))
+            if route == "/api/model-center/delete":
+                return self.send_json(model_service.delete_model(body.get("id")))
+            if route == "/api/recipe-qa/predict":
+                return self.send_json(predict_recipe_qa(
+                    body.get("question", ""),
+                    nutrition_engine(body.get("nutrition_dataset")),
+                    body.get("overrides"),
+                ))
+            if route == "/api/recipe-qa/rag-generate":
+                return self.send_json(rag_generate_recipe(
+                    body.get("question", ""),
+                    nutrition_engine(body.get("nutrition_dataset")),
+                    body.get("recipe_id", ""),
+                    body.get("targets") or {},
+                    body.get("likes") or [],
+                    body.get("dislikes") or [],
+                    body.get("model_id"),
+                    body.get("custom_grams"),
+                ))
             if route == "/api/kg/prediction-tasks":
                 return self.send_json(prediction_service.create_task(body), 201)
             if route == "/api/diy/assess":
@@ -271,8 +314,8 @@ class Handler(BaseHTTPRequestHandler):
                     if not existing:
                         return self.send_json({"error": "对话不存在"}, 404)
                     history = existing["messages"]
-                model_id = body.get("model_id", "knowledge")
-                if not isinstance(model_id, str) or len(model_id) > 120:
+                model_id = body.get("model_id")
+                if model_id is not None and (not isinstance(model_id, str) or len(model_id) > 120):
                     raise ValueError("模型编号无效")
                 response, mode, references = answer(question.strip(), nutrition_engine(body.get('nutrition_dataset')), history, model_id)
                 saved = auth.save_exchange(user["id"], conversation_id, question.strip(), response, mode)
@@ -286,7 +329,7 @@ class Handler(BaseHTTPRequestHandler):
                 dislikes = body.get("dislikes", [])
                 if not isinstance(likes, list) or not isinstance(dislikes, list) or not all(isinstance(x, str) for x in likes + dislikes):
                     raise ValueError("食材偏好格式错误")
-                return self.send_json(nutrition_engine(body.get('nutrition_dataset')).recommend(targets, likes, dislikes))
+                return self.send_json(nutrition_engine(body.get('nutrition_dataset')).recommend(targets, likes, dislikes, kg_pairs=_load_kg_pairing_edges()))
             if route == "/api/generate":
                 return self.send_json(generate(nutrition_engine(body.get('nutrition_dataset')), body.get("recipe_id"), body.get("targets")))
             if route in ("/api/import", "/api/import-csv"):
