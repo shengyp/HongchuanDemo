@@ -1,4 +1,4 @@
-# 个性化营养食谱推荐系统
+# 基于营养知识图谱与大语言模型的个性化食谱推荐系统
 
 本系统是 Nutri20K 营养食谱任务与长尾知识补偿思路相结合的 Web 研究原型。前端使用 Vue 3、Vite、TypeScript 和 Vuetify；后端使用 Python 标准库和 SQLite。项目中的 `data/demo.json` 是功能演示数据，不代表 Nutri20K 正式数据，也不用于真实膳食建议。
 
